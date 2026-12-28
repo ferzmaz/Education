@@ -60,15 +60,18 @@ public static class UpdateFeed
 public sealed class Updater(HttpClient http, string folder, Func<UpdateInfo, UpdateFile> package, string current, string? releases = null, string publicKey = UpdateFeed.PublicKey)
 {
     private readonly string root = releases ?? UpdateFeed.Releases; private readonly TimeSpan stall = TimeSpan.FromSeconds(60);
-    private bool busy; private int shown = -1;
+    private bool busy; private int shown = -1; private Task? checking;
     public UpdateInfo? Available { get; private set; }
     public UpdateState State { get; private set; }
     public int Percent { get; private set; }
     public event Action? Changed;
     private void Set(UpdateState state) { State = state; Changed?.Invoke(); }
 
-    // Quiet: a computer without internet is not an error.
-    public async Task Check(CancellationToken stop = default)
+    // How long to wait before asking again. After a failure sooner: a computer that has just started may not be online yet.
+    public TimeSpan Pause => State is UpdateState.Offline or UpdateState.Failed ? TimeSpan.FromMinutes(15) : TimeSpan.FromHours(6);
+    // Quiet: a computer without internet is not an error. Whoever asks during a check waits for the same answer.
+    public Task Check(CancellationToken stop = default) => checking is { IsCompleted: false } ? checking : checking = Look(stop);
+    private async Task Look(CancellationToken stop)
     {
         if (busy) return; busy = true; var before = State; if (before != UpdateState.Ready) Set(UpdateState.Checking);
         try
@@ -93,6 +96,7 @@ public sealed class Updater(HttpClient http, string folder, Func<UpdateInfo, Upd
     // Its name appears in the folder only when every byte is right.
     public async Task<string> Download(UpdateInfo info, CancellationToken stop = default)
     {
+        if (checking is { IsCompleted: false } check) try { await check; } catch (UpdateException) { }
         if (busy) throw new UpdateException("Busy"); busy = true; var file = package(info); string done = Path.Combine(folder, file.Name), part = done + ".part";
         Percent = 0; shown = -1; Set(UpdateState.Loading);
         try
@@ -133,4 +137,19 @@ public sealed class Updater(HttpClient http, string folder, Func<UpdateInfo, Upd
     }
     // Packages of an update that is over.
     public void Clean() { try { if (Directory.Exists(folder)) Directory.Delete(folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
+}
+
+// The message about a new version comes by itself, once for every version. The button stays until the update is done.
+public sealed record UpdateMemory(string Told = "", bool Asked = false);
+public sealed class UpdateNews(string file, Action<Exception>? log = null)
+{
+    private UpdateMemory memory = Read(file, log);
+    public bool Fresh(UpdateInfo? info) => info != null && info.Version != memory.Told;
+    public void Told(UpdateInfo info) => Save(memory with { Told = info.Version });
+    // Android asks for the permission to show messages. The program raises that question by itself only once.
+    public bool Asked => memory.Asked;
+    public void MarkAsked() => Save(memory with { Asked = true });
+    private void Save(UpdateMemory next) { memory = next; try { SafeFile.WriteJson(file, next); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { log?.Invoke(ex); } }
+    // A damaged file costs at most one repeated message.
+    private static UpdateMemory Read(string file, Action<Exception>? log) { try { return SafeFile.ReadJson<UpdateMemory>(file, log) ?? new(); } catch (InvalidDataException) { return new(); } }
 }

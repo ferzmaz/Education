@@ -45,7 +45,7 @@ public sealed class Reminders(Engine engine) : IReminderSink
 [IntentFilter([Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced, Intent.ActionTimeChanged, Intent.ActionTimezoneChanged])]
 public sealed class WakeReceiver : BroadcastReceiver
 {
-    public override async void OnReceive(Context? context, Intent? intent) { var hold = GoAsync(); try { SyncJob.Schedule(); await Program.Background(TimeSpan.FromSeconds(6)); } catch (Exception ex) { Program.Log(ex); } finally { hold?.Finish(); } }
+    public override async void OnReceive(Context? context, Intent? intent) { var hold = GoAsync(); try { SyncJob.Schedule(); UpdateJob.Schedule(); await Program.Background(TimeSpan.FromSeconds(6)); } catch (Exception ex) { Program.Log(ex); } finally { hold?.Finish(); } }
 }
 
 // Every quarter of an hour, also while the program is closed. Without an account only Wi-Fi can lead to the computer.

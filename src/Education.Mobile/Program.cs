@@ -32,11 +32,12 @@ public static class Program
     {
         try
         {
-            Root.Active = on; if (on) { Phone.DueChanged(); SyncJob.Schedule(); Ui.Refresh(); _ = Phone.LookForUpdate(); if (Ui.Sync.Paired) await Ui.Sync.Run(); }
+            Root.Active = on; if (on) { Phone.DueChanged(); SyncJob.Schedule(); UpdateJob.Schedule(); Ui.Refresh(); _ = News(); if (Ui.Sync.Paired) await Ui.Sync.Run(); }
             else { if (Ui.Leaving != null) await Ui.Leaving(); if (Ui.Sync.Paired && (Ui.Sync.Pending || Ui.Sync.State == SyncState.Waiting)) await Ui.Sync.Run(now: true); }
         }
         catch (Exception ex) { Log(ex); }
     }
+    private static async Task News() { try { await Phone.AskOnce(); await Phone.LookForUpdate(); } catch (Exception ex) { Log(ex); } }
     // Woken by an alarm or by the system: first asks the computer, a review may already be done there.
     public static async Task Background(TimeSpan limit)
     {

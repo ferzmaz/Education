@@ -18,6 +18,11 @@ public sealed class MainActivity : MauiAppCompatActivity
     private static void Open(Intent? intent)
     {
         if (intent?.GetStringExtra("folder") is { } folder && Guid.TryParse(folder, out var id)) Program.Open(ui => ui.OpenFolder(id));
+        else if (intent?.GetStringExtra("update") is { } version)
+        {
+            // The list of recent programs repeats an old press. That is no consent.
+            Program.Phone.ClearNews(); if ((intent.Flags & ActivityFlags.LaunchedFromHistory) == 0) Program.Open(ui => ui.Update(version.Length == 0 ? null : version));
+        }
         else if (intent is { Action: Intent.ActionView, DataString: { Length: > 0 } link }) Program.Open(ui => ui.OpenLink(link));
     }
     private sealed class Back(MainActivity activity) : OnBackPressedCallback(true)

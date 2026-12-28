@@ -4,13 +4,15 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using Education.Core;
+using Microsoft.Windows.AppNotifications;
+using Microsoft.Windows.AppNotifications.Builder;
 
 namespace Education.Desktop;
 
-// A new version on GitHub: a button at the bottom, and the installer only after it was pressed.
+// A new version on GitHub: a Windows notification that comes by itself, a button at the bottom, and the installer only after a press.
 public partial class App
 {
-    private DispatcherTimer? updateTimer;
+    private DispatcherTimer? updateTimer;private UpdateNews? news;
     public Updater? Updates {get;private set;}
     public bool Updating {get;private set;}
     private string UpdateFolder=>Path.Combine(Database.DataDirectory,"updates");
@@ -22,13 +24,14 @@ public partial class App
         // Tests may name a server on this computer. What it offers has to be signed like every update.
         string? releases=Environment.GetEnvironmentVariable("EDUCATION_RELEASES");if(releases?.StartsWith("http://127.0.0.1:",StringComparison.Ordinal)!=true)releases=null;
         Updates=new Updater(web,UpdateFolder,i=>i.Windows,AppVersion.Current,releases);Updates.Changed+=()=>window?.UpdateChanged();
+        news=new UpdateNews(Path.Combine(Database.DataDirectory,"update-news.json"),Log);
         string? tried=null;try{if(File.Exists(UpdateMark)){tried=File.ReadAllText(UpdateMark);File.Delete(UpdateMark);}}catch(Exception ex){Log(ex);}
         if(tried!=null)
         {
             Updates.Clean();
             if(AppVersion.Newer(tried,AppVersion.Current))Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,()=>Dialogs.Info(window!,T("Обновление не установилось","The update was not installed"),T("Осталась прежняя версия, слова и статистика на месте. Попробуйте ещё раз.","The previous version is still here, and so are your words and statistics. Please try again.")));
         }
-        updateTimer=new(){Interval=TimeSpan.FromSeconds(10)};updateTimer.Tick+=async(_,_)=>{updateTimer.Interval=TimeSpan.FromHours(6);await LookForUpdate();};updateTimer.Start();
+        updateTimer=new(){Interval=TimeSpan.FromSeconds(10)};updateTimer.Tick+=async(_,_)=>{updateTimer.Stop();await LookForUpdate();if(Exiting)return;updateTimer.Interval=Updates.Pause;updateTimer.Start();};updateTimer.Start();
     }
     // The installer asks the new program whether it can run at all before it lets go of the previous one.
     // No window, no data: only the parts that would be missing after a damaged installation.
@@ -41,14 +44,41 @@ public partial class App
     {
         if(Updates==null||Updating)return;
         try{await Updates.Check(shutdown.Token);}catch(Exception ex){Log(ex);}
+        try{if(!Exiting)Announce();}catch(Exception ex){Log(ex);}
+    }
+    // Once for every version. When Windows does not allow messages, it is tried again after the next check.
+    private void Announce()
+    {
+        if(Updates==null||news==null)return;
+        if(Updates.Available is not { } info){if(Updates.State==UpdateState.Current)RemoveNews();return;}
+        if(!news.Fresh(info)||!new WindowsReminderSink(this).Available)return;
+        var toast=new AppNotificationBuilder().AddArgument("folder","update")
+            .AddText(T("Вышла Education ","Education ")+info.Version+T(""," is out")).AddText(T(info.Ru,info.En))
+            .AddButton(new AppNotificationButton(T("Обновить","Update")).AddArgument("folder","install "+info.Version)).BuildNotification();
+        toast.Group="update";toast.Tag="update";AppNotificationManager.Default.Show(toast);if(toast.Id!=0)news.Told(info);
+    }
+    private async void RemoveNews(){try{if(notificationsReady)await AppNotificationManager.Default.RemoveByGroupAsync("update");}catch(Exception ex){Log(ex);}}
+    // A press on the message. It may have started this process, then the version is looked up first.
+    // The button in the message is the consent to exactly that version; a press on the text shows the question.
+    private async Task UpdateFromMessage(string? agreed)
+    {
+        try
+        {
+            if(Updates==null||Updating)return;
+            if(Updates.Available==null)await LookForUpdate();
+            if(Exiting)return;
+            if(Updates.Available!=null)await Update(agreed);
+            else if(Updates.State is UpdateState.Offline or UpdateState.Failed)Dialogs.Info(window!,T("Не удалось обновить","The update failed"),ErrorText(new UpdateException("Network")));
+        }
+        catch(Exception ex){Log(ex);if(!Exiting)Dialogs.Info(window!,T("Не удалось обновить","The update failed"),ErrorText(ex));}
     }
     public static void OpenReleases()=>Process.Start(new ProcessStartInfo(UpdateFeed.Page){UseShellExecute=true})?.Dispose();
-    public async Task Update()
+    public async Task Update(string? agreed=null)
     {
         if(Updating||Updates?.Available is not { } info)return;
         if(UpdateRoot is not { } root){OpenReleases();return;}
-        if(!Dialogs.Ask(window!,T("Обновить Education до ","Update Education to ")+info.Version+"?",T(info.Ru,info.En)+"\n\n"+T("Education закроется и откроется снова. Слова, статистика и расписание сохранятся, перед обновлением будет сделана копия.","Education will close and open again. Your words, statistics and schedule stay; a backup is made first.")))return;
-        Updating=true;
+        if(agreed!=info.Version&&!Dialogs.Ask(window!,T("Обновить Education до ","Update Education to ")+info.Version+"?",T(info.Ru,info.En)+"\n\n"+T("Education закроется и откроется снова. Слова, статистика и расписание сохранятся, перед обновлением будет сделана копия.","Education will close and open again. Your words, statistics and schedule stay; a backup is made first.")))return;
+        if(Updating)return;Updating=true;
         try
         {
             string setup=await Updates.Download(info,shutdown.Token);

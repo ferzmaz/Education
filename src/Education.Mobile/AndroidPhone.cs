@@ -16,12 +16,34 @@ public sealed class AndroidPhone(Engine engine) : IPhone
     private const string? Releases = null;
 #endif
     public Updater Updates { get; } = new(new HttpClient(new SocketsHttpHandler()) { Timeout = Timeout.InfiniteTimeSpan }, Path.Combine(FileSystem.CacheDirectory, "updates"), i => i.Android, AppVersion.Current, Releases);
-    private long looked;
-    public async Task LookForUpdate(bool now = false)
+    private long looked; private readonly UpdateNotice notice = new(engine);
+    public Task LookForUpdate(bool now = false) => Look(now, false);
+    public Task LookBehind() => Look(true, true); // While the program is closed.
+    private async Task Look(bool now, bool behind)
     {
-        if (!now && looked != 0 && System.Environment.TickCount64 - looked < 6 * 3600 * 1000) return; looked = System.Environment.TickCount64;
+        if (now || looked == 0 || System.Environment.TickCount64 - looked >= Updates.Pause.TotalMilliseconds) await Ask();
+        try { Announce(behind); } catch (Exception ex) { Log(ex); }
+    }
+    private void Announce(bool behind)
+    {
+        if (Updates.Available is not { } info) { if (Updates.State == UpdateState.Current) notice.Clear(); return; }
+        behind |= !Root.Active; // The program may have been left while GitHub was asked.
+        if (!notice.News.Fresh(info) || behind && DateTime.Now.Hour is < 9 or >= 22) return; // Nobody is woken for this.
+        if (notice.Allowed) { notice.Show(info); notice.News.Told(info); }
+        // Without the permission the question itself is the message, but never in the middle of an answer.
+        else if (!behind && Program.Ui.Now.Screen != "study" && Program.Ui.Sheets.Count == 0) { notice.News.Told(info); Program.Open(ui => ui.Update()); }
+    }
+    public void ClearNews() => notice.Clear();
+    // Since Android 13 messages need a permission. New learners are asked once, at the first start.
+    public async Task AskOnce()
+    {
+        if (Build.VERSION.SdkInt < BuildVersionCodes.Tiramisu || notice.News.Asked || notice.Allowed) return; notice.News.MarkAsked();
+        try { await Permissions.RequestAsync<Permissions.PostNotifications>(); } catch (Exception ex) { Log(ex); }
+    }
+    private async Task Ask()
+    {
+        looked = System.Environment.TickCount64;
         try { await Updates.Check(); if (Updates.State == UpdateState.Current) Updates.Clean(); } catch (Exception ex) { Log(ex); }
-        if (Updates.State is UpdateState.Offline or UpdateState.Failed) looked = 0; // Tried again when the program is opened next time.
     }
     public bool CanInstall => Context.PackageManager!.CanRequestPackageInstalls();
     public void AllowInstall() => Start(new Intent(Android.Provider.Settings.ActionManageUnknownAppSources, Android.Net.Uri.Parse("package:" + Context.PackageName)));

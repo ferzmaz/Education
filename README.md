@@ -36,7 +36,7 @@ Windows may say that the publisher is unknown: choose **More info → Run anyway
 
 ## Updates
 
-When a new version is out, an **Update** button appears at the bottom of the app. Nothing is installed until you press it. Your words, statistics and schedule stay, and a backup is made first.
+When a new version is out, a message comes by itself, on the computer and on the phone. Press **Update** in it, or the button at the bottom of the app. Nothing is installed until you press it. Your words, statistics and schedule stay, and a backup is made first.
 
 ## Connect the computer and the phone
 

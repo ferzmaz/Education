@@ -53,17 +53,21 @@ public sealed class Ui(Database data, Engine engine, IPhone phone, SyncAgent syn
     public Task Run(Action action) => Run(() => { action(); return Task.CompletedTask; });
 
     // ---- a new version ----
-    public bool Updating { get; private set; }
-    public Task Update() => Run(async () =>
+    public bool Updating { get; private set; } private string? consent;
+    public Task UpdatePressed() { string? given = consent; consent = null; return Update(given); }
+    // agreed: the version whose button was pressed, no second question for it. Without it the question always comes.
+    public Task Update(string? agreed = null) => Run(async () =>
     {
-        if (Updating || phone.Updates?.Available is not { } info) return;
+        if (Updating) return; if (phone.Updates is { Available: null }) await phone.LookForUpdate(true);
+        if (phone.Updates?.Available is not { } info) { if (phone.Updates?.State is UpdateState.Offline or UpdateState.Failed) throw new UpdateException("Network"); return; }
         if (!AppVersion.Official) { phone.OpenPage(UpdateFeed.Page); return; }
+        if (agreed != info.Version && !await Ask(T("Обновить Education до ", "Update Education to ") + info.Version + "?", T(info.Ru, info.En) + "\n\n" + T("Слова, статистика и расписание сохранятся, перед обновлением будет сделана копия.", "Your words, statistics and schedule stay; a backup is made first."), T("Обновить", "Update"))) return;
         if (!phone.CanInstall)
         {
+            consent = info.Version;
             if (await Ask(T("Разрешите обновления", "Allow updates"), T("Android один раз спросит, можно ли Education устанавливать обновления. Включите переключатель, вернитесь сюда и снова нажмите «Обновить».", "Android asks once whether Education may install updates. Turn the switch on, come back here and press Update again."), T("Открыть настройки", "Open settings"))) phone.AllowInstall(); return;
         }
-        if (!await Ask(T("Обновить Education до ", "Update Education to ") + info.Version + "?", T(info.Ru, info.En) + "\n\n" + T("Слова, статистика и расписание сохранятся, перед обновлением будет сделана копия.", "Your words, statistics and schedule stay; a backup is made first."), T("Обновить", "Update"))) return;
-        Updating = true; Refresh();
+        if (Updating) return; Updating = true; Refresh();
         try { string file = await phone.Updates.Download(info); await Flush(); data.AutoBackup(); phone.Install(file); } finally { Updating = false; Refresh(); }
     });
 

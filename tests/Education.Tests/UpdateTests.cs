@@ -28,6 +28,13 @@ static class UpdateTests
         public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false; public override long Length => throw new NotSupportedException(); public override long Position { get => at; set => throw new NotSupportedException(); }
         public override void Flush() { } public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException(); public override void SetLength(long value) => throw new NotSupportedException(); public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
+    private sealed class Slow(Task wait, Stream inner) : Stream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken stop = default) { await wait; return await inner.ReadAsync(buffer, stop); }
+        public override int Read(byte[] buffer, int offset, int count) { wait.Wait(); return inner.Read(buffer, offset, count); }
+        public override bool CanRead => true; public override bool CanSeek => false; public override bool CanWrite => false; public override long Length => throw new NotSupportedException(); public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { } public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException(); public override void SetLength(long value) => throw new NotSupportedException(); public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
     private sealed class World : IDisposable
     {
         public readonly ECDsa Key = ECDsa.Create(ECCurve.NamedCurves.nistP256); public readonly Server Server = new(); public readonly string Folder; public readonly byte[] Package = RandomNumberGenerator.GetBytes(300_000); public readonly Updater Updater; public string Public => Convert.ToBase64String(Key.ExportSubjectPublicKeyInfo());
@@ -89,6 +96,18 @@ static class UpdateTests
         {
             using var w = new World(root); w.Server.Offline = true; Wait(w.Updater.Check()); Check(w.Updater.State == UpdateState.Offline && w.Updater.Available == null); w.Server.Offline = false; w.Offer("1.3.0"); Wait(w.Updater.Check()); Check(w.Updater.Available != null);
             w.Server.Offline = true; Wait(w.Updater.Check()); Check(w.Updater.Available != null, "a known update stays offered"); w.Server.Offline = false; w.Server.Files["/latest/download/update.json"] = () => new ByteArrayContent(new byte[300 * 1024]); Check(Kind(() => Wait(w.Updater.Check())) == "Damaged", "too long");
+        });
+        test("update: the message comes once for every version, also after a restart and a damaged file", () =>
+        {
+            using var w = new World(root); string file = Path.Combine(root, "news-" + Guid.NewGuid().ToString("N") + ".json"); var news = new UpdateNews(file); var first = w.Info("1.3.0"); var next = w.Info("1.4.0");
+            Check(!news.Fresh(null) && news.Fresh(first) && news.Fresh(first), "looking does not count as a message"); news.Told(first); Check(!news.Fresh(first) && news.Fresh(next)); news = new UpdateNews(file); Check(!news.Fresh(first) && news.Fresh(next) && !news.Asked, "restart");
+            news.MarkAsked(); news = new UpdateNews(file); Check(news.Asked && !news.Fresh(first), "both are kept"); File.WriteAllBytes(file, new byte[64]); news = new UpdateNews(file); Check(!news.Fresh(first), "the second copy"); File.WriteAllBytes(SafeFile.Copy(file), new byte[64]); File.WriteAllBytes(file, new byte[64]); news = new UpdateNews(file); Check(news.Fresh(first), "both damaged"); news.Told(first); Check(!new UpdateNews(file).Fresh(first), "written again");
+        });
+        test("update: a check without internet is repeated soon, and two questions at once are one", () =>
+        {
+            using var w = new World(root); w.Server.Offline = true; Wait(w.Updater.Check()); Check(w.Updater.Pause == TimeSpan.FromMinutes(15)); w.Server.Offline = false; w.Offer("1.3.0"); var answer = new TaskCompletionSource(); var content = w.Server.Files["/latest/download/update.json"]; w.Server.Files["/latest/download/update.json"] = () => new StreamContent(new Slow(answer.Task, content().ReadAsStream()));
+            int asked = w.Server.Asked.Count; var one = w.Updater.Check(); var two = w.Updater.Check(); Check(!one.IsCompleted && !two.IsCompleted && w.Updater.Available == null); answer.SetResult(); Wait(two); Check(w.Updater.Available != null && w.Server.Asked.Count == asked + 1 && w.Updater.Pause == TimeSpan.FromHours(6)); w.Server.Files["/latest/download/update.json"] = content; Wait(w.Updater.Check()); Check(w.Server.Asked.Count == asked + 2, "later it asks again");
+            var agreed = w.Updater.Available!; var hold = new TaskCompletionSource(); w.Offer("1.4.0"); var newer = w.Server.Files["/latest/download/update.json"]; w.Server.Files["/latest/download/update.json"] = () => new StreamContent(new Slow(hold.Task, newer().ReadAsStream())); var check = w.Updater.Check(); var load = w.Updater.Download(agreed); Check(!load.IsCompleted, "the press waits for the check"); hold.SetResult(); Check(File.Exists(Wait(load)) && check.IsCompleted && w.Server.Asked[^1] == "/download/v1.3.0/Setup.exe", "and loads the version that was agreed to");
         });
         test("first start: the language follows the system, only for new data", () =>
         {

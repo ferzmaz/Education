@@ -14,7 +14,7 @@
     </main>
     @if (U.Now.Screen != "study" && U.Phone.Updates?.Available is { } update)
     {
-        <button class="update" disabled="@U.Updating" @onclick="U.Update">@(U.Updating ? T("Загрузка ", "Loading ") + U.Phone.Updates.Percent + "%" : T("Обновить до ", "Update to ") + update.Version)</button>
+        <button class="update" disabled="@U.Updating" @onclick="U.UpdatePressed">@(U.Updating ? T("Загрузка ", "Loading ") + U.Phone.Updates.Percent + "%" : T("Обновить до ", "Update to ") + update.Version)</button>
     }
     @if (Bar)
     {
@@ -60,6 +60,7 @@
         while (await timer.WaitForNextTickAsync())
         {
             if (!Active) continue; tick++; if (tick % 10 == 0 && U.Now.Screen != "study" && U.Sheets.Count == 0) U.Refresh();
+            if (tick % 20 == 0 && U.Now.Screen != "study" && U.Sheets.Count == 0) _ = U.Phone.LookForUpdate();
             if (U.Sync.Paired && (soon > 0 && soon-- == 1 || tick % (U.Sync.State == SyncState.Offline ? 15 : 5) == 0)) _ = U.Sync.Run();
         }
     }

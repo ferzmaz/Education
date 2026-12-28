@@ -128,7 +128,7 @@ public partial class App : Application
         var modal=Windows.OfType<Window>().FirstOrDefault(w=>w.Owner!=null&&w.IsVisible);
         if(modal!=null)
         {
-            pendingOpenCommand=command;
+            if(pendingOpenCommand==null||command!="open")pendingOpenCommand=command;
             if(!openCommandDeferred)
             {
                 openCommandDeferred=true;modal.Closed+=(_,_)=>Dispatcher.BeginInvoke(()=>
@@ -139,6 +139,7 @@ public partial class App : Application
         window.Show();if(window.WindowState==WindowState.Minimized)window.WindowState=WindowState.Normal;window.Activate();
         if(command=="open"){window.ShowSpaces();return;}
         if(command=="statistics"){window.ShowStatistics();return;}
+        if(command=="update"||command.StartsWith("install ",StringComparison.Ordinal)){_=UpdateFromMessage(command=="update"?null:command["install ".Length..]);return;}
         if(Guid.TryParse(command,out var id)){if(Engine.State.Folders.Any(f=>f.Id==id&&!f.Deleted))window.ShowFolder(id);else window.ShowSpaces();}
     }
     public void BuildTray()
