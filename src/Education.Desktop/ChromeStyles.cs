@@ -10,6 +10,8 @@ public static partial class Theme
     private static void ApplyChrome(ResourceDictionary resources,bool dark)
     {
         resources["DialogLine"]=Line;resources["DialogMuted"]=Muted;resources["DialogClose"]=((App)Application.Current).T("Закрыть","Close");
+        var words=(App)Application.Current;resources["TitleFill"]=Surface;resources["TitleInk"]=Text;resources["TitleHover"]=Wash;resources["TitleAccent"]=Accent;resources["TitleOnAccent"]=OnAccent;resources["TitleCorner"]=new CornerRadius(Corner("item"));
+        resources["TitleMinimizeName"]=words.T("Свернуть","Minimize");resources["TitleMaximizeName"]=words.T("Развернуть","Maximize");resources["TitleRestoreName"]=words.T("Восстановить размер","Restore");
         resources["ScrollThumb"]=Solid(Hex((dark?Pick(DarkBoards,Current.DarkBoard):Pick(LightBoards,Current.LightBoard)).Thumb));resources["ScrollAccent"]=Accent;
         var template=(ControlTemplate)System.Windows.Markup.XamlReader.Parse("""
             <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" TargetType="ScrollBar">

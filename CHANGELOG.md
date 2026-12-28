@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 — 28 December 2026
+
+- The title bar and the window buttons on Windows follow the colours of the app.
+
 ## 1.3.1 — 28 December 2026
 
 - Fixed: the update on Windows failed when Education was started from its shortcut.

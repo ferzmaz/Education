@@ -12,6 +12,7 @@ namespace Education.Desktop;
 public sealed partial class MainWindow : Window
 {
     private readonly App app;
+    private readonly TitleBar titleBar;
     private Engine E=>app.Engine;
     private Grid layout=null!;
     private Grid backdrop=null!;
@@ -33,6 +34,7 @@ public sealed partial class MainWindow : Window
     public MainWindow(App app)
     {
         this.app=app;Title=app.Trial?"Education · Trial / Пробная копия":"Education · Vocabulary";Width=1220;Height=820;MinWidth=900;MinHeight=620;WindowStartupLocation=WindowStartupLocation.CenterScreen;
+        titleBar=new TitleBar(this);
         draftTimer.Tick+=(_,_)=>Run(FlushDraft);
         Closing+=OnClosing;
         PreviewKeyDown+=(_,e)=>
@@ -70,7 +72,7 @@ public sealed partial class MainWindow : Window
     {
         double treeOffset=libraryScroll?.VerticalOffset??0;
         rendering=true;answerBox=null;enterAction=null;studyStatus=null;liveTexts.Clear();liveButtons.Clear();updatePlaces.Clear();versionText=null;
-        Background=Theme.Background;Foreground=Theme.Text;FontFamily=Theme.Font;FontSize=Theme.Size(14);
+        Background=Theme.Background;Foreground=Theme.Text;FontFamily=Theme.Font;FontSize=Theme.Size(14);titleBar.Dress();
         if(!workspaceOpen){RenderWorkspaceLobby();rendering=false;return;}
         layout=new Grid();layout.RowDefinitions.Add(new RowDefinition{Height=new GridLength(86)});layout.RowDefinitions.Add(new RowDefinition());layout.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(Theme.Pick(Theme.Fonts,Theme.Current.Font).Key=="mono"?258:230)});layout.ColumnDefinitions.Add(new ColumnDefinition());Content=layout;ApplyScale();
         var topbar=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(28,12,20,12)};
@@ -364,6 +366,7 @@ public sealed partial class MainWindow : Window
         CardEditorSmoke((name,target)=>Snapshot(name,target));
         SyncSmoke((name,target)=>Snapshot(name,target));
         UpdateSmoke((name,target)=>Snapshot(name,target));
+        TitleBarSmoke((name,target)=>Snapshot(name,target));
     }
     private sealed class CardRow(Card card){public Card Card=>card;public string English=>CardFormat.Display(card.Text.English);public string Russian=>CardFormat.Display(card.Text.Russian);}
     private sealed class CopyRow{public Card Card{get;set;}=null!;public string Folder{get;set;}="";public bool Include{get;set;}public string Pair=>CardFormat.DisplayPair(Card.Text);}
