@@ -84,7 +84,7 @@ public partial class App
             string setup=await Updates.Download(info,shutdown.Token);
             window!.FlushDraft();Database.AutoBackup();File.WriteAllText(UpdateMark,info.Version);
             // The installer waits until this process is gone, replaces the program and starts it again.
-            var start=new ProcessStartInfo(setup){UseShellExecute=true};foreach(string option in new[]{"/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/UPDATE=1","/DIR="+root,"/LOG="+Path.Combine(Path.GetTempPath(),"Education-update.log")})start.ArgumentList.Add(option);
+            var start=new ProcessStartInfo(setup){UseShellExecute=true,WorkingDirectory=Environment.SystemDirectory};foreach(string option in new[]{"/SILENT","/SUPPRESSMSGBOXES","/NORESTART","/UPDATE=1","/DIR="+root,"/LOG="+Path.Combine(Path.GetTempPath(),"Education-update.log")})start.ArgumentList.Add(option);
             Process.Start(start)?.Dispose();Quit();
         }
         catch(Exception ex)when(ex is OperationCanceledException&&shutdown.IsCancellationRequested){}
@@ -123,6 +123,7 @@ public sealed partial class MainWindow
     {
         var panel=new StackPanel();panel.Children.Add(Text(T("Версия программы","Program version"),20));panel.Children.Add(versionText=Text(VersionLine(),14,Theme.Muted));
         Button check=null!;check=new Button{Content=T("Проверить обновления","Check for updates"),HorizontalAlignment=HorizontalAlignment.Left,IsEnabled=app.Updates!=null};check.Click+=async(_,_)=>{check.IsEnabled=false;await app.LookForUpdate();check.IsEnabled=true;};
+        var update=UpdatePlace();update.HorizontalAlignment=HorizontalAlignment.Left;panel.Children.Add(update);
         panel.Children.Add(Row(check,Btn("Страница Education","Education page",App.OpenReleases)));return panel;
     }
 }

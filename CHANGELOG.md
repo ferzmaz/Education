@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 — 28 December 2026
+
+- Fixed: the update on Windows failed when Education was started from its shortcut.
+- Update button in Settings on Windows.
+
 ## 1.3.0 — 28 December 2026
 
 - A message comes by itself when a new version is out: a Windows notification on the computer and an Android notification on the phone, once for every version. Press **Update** in it.

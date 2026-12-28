@@ -34,7 +34,7 @@ WizardStyle=modern
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=no
-SetupMutex=Education-Setup-6E6B2B0E
+SetupMutex={code:Lock}
 OutputBaseFilename=Education-Setup
 
 [Languages]
@@ -68,24 +68,56 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"
 Source: "{#Candidate}\*"; DestDir: "{app}\app"; Flags: recursesubdirs createallsubdirs ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Education"; Filename: "{app}\app\Education.exe"
-Name: "{autodesktop}\Education"; Filename: "{app}\app\Education.exe"; Tasks: desktopicon
+Name: "{autoprograms}\Education"; Filename: "{app}\app\Education.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Education"; Filename: "{app}\app\Education.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\app\Education.exe"; Description: "{cm:LaunchProgram,Education}"; Flags: nowait postinstall skipifsilent; Check: Installed
+Filename: "{app}\app\Education.exe"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,Education}"; Flags: nowait postinstall skipifsilent; Check: Installed
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app"
 
 [Code]
 var
-  First, Moved, Finished: Boolean;
+  First, Moved, Finished, Passed: Boolean;
 
 function Current: String; begin Result := ExpandConstant('{app}\app'); end;
 function Previous: String; begin Result := ExpandConstant('{app}\app.previous'); end;
 { The two files every version of this program has. Another program with an Education.exe is not ours to replace. }
 function Ours(Folder: String): Boolean; begin Result := FileExists(Folder + '\Education.exe') and FileExists(Folder + '\Education.Core.dll'); end;
 function IsUpdate: Boolean; begin Result := ExpandConstant('{param:UPDATE|0}') = '1'; end;
+
+{ Windows does not move a folder that is the working folder of a process, and versions before 1.3.1 start this installer in their own "app".
+  So an update first starts itself again in a neutral folder and leaves. Only the second one holds the lock of a real installation. }
+function Second: Boolean; begin Result := ExpandConstant('{param:SECOND|0}') = '1'; end;
+function Lock(Param: String): String;
+begin
+  Result := 'Education-Setup-6E6B2B0E';
+  if IsUpdate and not Second then Result := Result + '-first';
+end;
+function InitializeSetup: Boolean;
+var
+  Code, I: Integer;
+  Dir, Report: String;
+begin
+  Result := True;
+  Dir := RemoveBackslashUnlessRoot(ExpandConstant('{param:DIR|}'));
+  if not IsUpdate or Second or (Dir = '') then Exit;
+  Report := ExpandConstant('{param:LOG|}');
+  if Report <> '' then Report := ' /LOG="' + ChangeFileExt(Report, '') + '-2.log"';
+  { Windows refuses to start this file directly from here, but not through cmd. When even cmd does not start, the installation is tried from here. }
+  Passed := Exec(ExpandConstant('{cmd}'), '/d /c start "" /D "' + ExpandConstant('{win}') + '" "' + ExpandConstant('{srcexe}') + '" /SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /SECOND=1 /DIR="' + Dir + '"' + Report, ExpandConstant('{win}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  Result := not Passed;
+  if not Passed then Exit;
+  for I := 1 to 240 do
+  begin
+    if CheckForMutexes('Education-Setup-6E6B2B0E') then begin Log('started again in a neutral folder'); Exit; end;
+    Sleep(250);
+  end;
+  { It never came. The learner gets the program back; should it still come, it finds the program running and changes nothing. }
+  Log('was not started again');
+  if FileExists(Dir + '\app\Education.exe') then Exec(Dir + '\app\Education.exe', '', Dir, SW_SHOWNORMAL, ewNoWait, Code);
+end;
 
 { How far an installation is, so that the next one can continue after a power cut. Without this file the folders are not ours to change.
   first: there was no program, or it was being removed; "app" may be partial. update: the previous program is whole, in "app.previous" or still in "app".
@@ -224,7 +256,7 @@ begin
     end;
   end;
   if (CurStep = ssDone) and Finished and IsUpdate then
-    Exec(Current + '\Education.exe', '', Current, SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(Current + '\Education.exe', '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function Installed: Boolean; begin Result := Finished; end;
@@ -234,11 +266,11 @@ procedure DeinitializeSetup;
 var
   Code: Integer;
 begin
-  if Finished then Exit;
+  if Finished or Passed then Exit;
   GiveUp;
   { An update that could not be installed gives the learner the previous program back. }
   if IsUpdate and Ours(Current) and not DirExists(Previous) then
-    Exec(Current + '\Education.exe', '', Current, SW_SHOWNORMAL, ewNoWait, Code);
+    Exec(Current + '\Education.exe', '', ExpandConstant('{app}'), SW_SHOWNORMAL, ewNoWait, Code);
 end;
 
 function InitializeUninstall: Boolean;

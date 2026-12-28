@@ -38,6 +38,7 @@ public sealed partial class MainWindow
                 if(place.Height<20||place.Bottom>ActualHeight||place.Right>ActualWidth||place.Top<ActualHeight/2)throw new InvalidOperationException($"The update button is not at the bottom: {name} {place}");
                 if(!((string)button.Content).Contains("99.0.0"))throw new InvalidOperationException("The update button does not name the version");snapshot(name,null);
             }
+            Navigate("settings");UpdateLayout();if(!Inside(page).OfType<Button>().Any(b=>Equals(b.Tag,"update-button")))throw new InvalidOperationException("The update button is missing in Settings");
         }
         finally{app.SampleUpdate(false);}
         UpdateLayout();if(Find()!=null)throw new InvalidOperationException("The update button stayed");EnterWorkspace(E.CurrentWorkspaceId);

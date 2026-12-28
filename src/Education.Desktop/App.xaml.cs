@@ -38,6 +38,9 @@ public partial class App : Application
         {
             var location=DataLocation.Resolve(AppContext.BaseDirectory,e.Args.Contains("--data")?Argument(e.Args,"--data")??"":null,e.Args.Contains("--smoke")||e.Args.Contains("--notification-probe"));
             string data=location.DataDirectory;dataDirectory=data;installed=location.Installed;Trial=!installed&&e.Args.Contains("--trial");pipeName=location.InstanceName;
+            // The shortcut starts the program in its own folder. Windows does not move that folder while it is the working folder of this
+            // process or of one started from here (the installer, a browser), so an update would fail.
+            Environment.CurrentDirectory=Environment.SystemDirectory;
             mutex=new Mutex(true,@"Local\"+pipeName,out bool created);
             bool clicked=e.Args.Any(x=>x.Contains("AppNotificationActivated",StringComparison.OrdinalIgnoreCase));
             // Registration must precede activation handling, including in a secondary launch.
