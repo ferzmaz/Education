@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.1 — 28 December 2026
+
+- The Sync page on the phone shows the state first. Once the Google account is connected, the home network is marked as optional.
+
 ## 1.2.0 — 28 December 2026
 
 First public release.
