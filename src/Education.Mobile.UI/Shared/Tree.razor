@@ -1,0 +1,34 @@
+@inherits UiPart
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+<div class="tree" id="tree" data-drop="tree">
+    @foreach (var (n, depth) in Rows())
+    {
+        bool topic = n.Kind == LibraryKind.Topic, open = topic && IsOpen(n);
+        <div class="tree-row @(U.Now.Id == n.Id ? "here" : "") @(topic ? n.Size == TopicSize.Large ? "large" : "small" : "leaf")" style="--depth:@Math.Min(depth, 5)" data-id="@n.Id" data-topic="@(topic ? "1" : null)" @key="n.Id">
+            @if (topic) { <button class="arrow @(open ? "open" : "")" aria-label="@((open ? T("Свернуть ", "Collapse ") : T("Раскрыть ", "Expand ")) + n.Name)" @onclick="() => Toggle(n, !open)"><Icon Name="right" /></button> } else { <span class="arrow"></span> }
+            <button class="tree-name" @onclick="() => U.Node(n.Id)"><Icon Name="@(topic ? "topic" : "folder")" /><span>@E.NodeName(n)</span></button>
+            <button class="round small" aria-label="@T("Действия", "Actions")" @onclick="() => U.NodeMenu(n, true, () => Restore(n))"><Icon Name="more" /></button>
+        </div>
+    }
+    <div class="tree-root" data-root="1">@T("На главную ↓", "Move to Home ↓")</div>
+</div>
+@code {
+    private readonly HashSet<Guid> closed = [], revealed = []; private Guid? place; private DotNetObjectReference<Tree>? self;
+    private HashSet<Guid> CurrentPath() { var id = U.Now.Screen == "study" ? E.State.Sessions.FirstOrDefault(s => s.Id == U.Now.Id)?.FolderId : U.Now.Id; if (id is not Guid at || !E.State.Library.Any(n => n.Id == at && !n.Deleted)) return []; var path = E.Ancestors(at).Select(a => a.Id).ToHashSet(); if (E.Node(at).Kind == LibraryKind.Topic) path.Add(at); return path; }
+    private bool IsOpen(LibraryNode n) => n.KeptOpen || (current.Contains(n.Id) || revealed.Contains(n.Id)) && !closed.Contains(n.Id);
+    private HashSet<Guid> current = [];
+    private List<(LibraryNode, int)> Rows()
+    {
+        if (place != U.Now.Id) { place = U.Now.Id; closed.Clear(); } current = CurrentPath(); var list = new List<(LibraryNode, int)>(); void Add(Guid? parent, int depth) { foreach (var n in E.Children(parent)) { list.Add((n, depth)); if (n.Kind == LibraryKind.Topic && IsOpen(n)) Add(n.Id, depth + 1); } } Add(null, 0); return list;
+    }
+    private void Toggle(LibraryNode n, bool open) { E.ExpandTopics([n.Id], open); revealed.Remove(n.Id); if (!open && current.Contains(n.Id)) closed.Add(n.Id); else closed.Remove(n.Id); }
+    private void Restore(LibraryNode n) { E.ExpandTopics([n.Id], false); revealed.Remove(n.Id); closed.Remove(n.Id); U.Refresh(); }
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) await Js.InvokeVoidAsync("edu.drag", "tree", self = DotNetObjectReference.Create(this)); }
+    [JSInvokable] public Task Drop(string id, string? target, string mode) => U.Run(() =>
+    {
+        var moving = E.Node(Guid.Parse(id)); LibraryNode? other = target == null ? null : E.Node(Guid.Parse(target)); bool inside = mode == "inside"; Guid? parent = inside || other == null ? other?.Id : other.ParentId; if (!E.CanMoveNode(moving.Id, parent)) return;
+        var siblings = E.Children(parent).Where(n => n.Id != moving.Id).ToList(); int index = inside || other == null ? siblings.Count : siblings.FindIndex(n => n.Id == other.Id) + (mode == "after" ? 1 : 0); if (index < 0) return; E.MoveNode(moving.Id, parent, index); if (inside && parent is Guid p) revealed.Add(p); U.Done();
+    });
+    public async ValueTask DisposeAsync() { base.Dispose(); self?.Dispose(); await ValueTask.CompletedTask; }
+}

@@ -1,0 +1,4 @@
+<div class="segments @Class" role="tablist">
+    @foreach (var (text, value) in Items) { <button type="button" role="tab" aria-selected="@(Equals(value, Value) ? "true" : "false")" class="@(Equals(value, Value) ? "on" : "")" @onclick="() => Pick.InvokeAsync(value)">@text</button> }
+</div>
+@code { [Parameter] public (string Text, object? Value)[] Items { get; set; } = []; [Parameter] public object? Value { get; set; } [Parameter] public EventCallback<object?> Pick { get; set; } [Parameter] public string Class { get; set; } = ""; }

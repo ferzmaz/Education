@@ -1,0 +1,13 @@
+@inherits SheetPart
+@inject IJSRuntime Js
+<form @onsubmit="Save">
+    <h2 class="sheet-title">@Title</h2>
+    <input id="prompt" @bind="text" @bind:event="oninput" autocomplete="off" enterkeyhint="done" />
+    <div class="actions end"><button type="button" class="quiet" @onclick="() => Close()">@T("Отмена", "Cancel")</button><button class="primary" type="submit" disabled="@string.IsNullOrWhiteSpace(text)">@T("Сохранить", "Save")</button></div>
+</form>
+@code {
+    [Parameter] public string Title { get; set; } = ""; [Parameter] public string Initial { get; set; } = ""; private string text = "";
+    protected override void OnParametersSet() { if (text.Length == 0) text = Initial; }
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) await Js.InvokeVoidAsync("edu.focus", "prompt", true); }
+    private Task Save() => string.IsNullOrWhiteSpace(text) ? Task.CompletedTask : Close(text);
+}

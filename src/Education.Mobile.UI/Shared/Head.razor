@@ -1,0 +1,12 @@
+@inherits UiPart
+<header class="top">
+    @if (Menu) { <button class="round" aria-label="@T("Все материалы", "All materials")" @onclick="() => U.ShowDrawer(true)"><Icon Name="menu" /></button> }
+    else { <button class="round" aria-label="@T("Назад", "Back")" @onclick="() => U.Run(async () => { await U.Back(); })"><Icon Name="back" /></button> }
+    <span class="top-title">@Title</span>
+    @ChildContent
+    @if (U.Sync.Paired && U.Now.Screen != "sync") { <button class="round sync-dot @SyncClass" aria-label="@T("Синхронизация", "Sync")" @onclick="@(() => U.Tab("sync"))"><Icon Name="sync" /></button> }
+</header>
+@code {
+    [Parameter] public string Title { get; set; } = ""; [Parameter] public bool Menu { get; set; } [Parameter] public RenderFragment? ChildContent { get; set; }
+    private string SyncClass => U.Sync.State switch { SyncState.Working => "spin", SyncState.Done when !U.Sync.Pending => "good", SyncState.Choice or SyncState.Denied or SyncState.Failed => "bad", _ => "" };
+}

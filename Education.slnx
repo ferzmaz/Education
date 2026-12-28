@@ -1,0 +1,1 @@
+<Solution><Project Path="src/Education.Core/Education.Core.csproj"/><Project Path="src/Education.Desktop/Education.Desktop.csproj"/><Project Path="tests/Education.Tests/Education.Tests.csproj"/><Project Path="tools/Education.Maintenance/Education.Maintenance.csproj"/></Solution>

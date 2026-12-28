@@ -1,0 +1,3 @@
+@inherits UiPart
+<select value="@Value" @onchange="e => ValueChanged.InvokeAsync((string)e.Value!)">@foreach (var item in StudyLanguages.Codes) { <option value="@item" selected="@(item == Value)">@U.Language(item)</option> }</select>
+@code { [Parameter] public string Value { get; set; } = ""; [Parameter] public EventCallback<string> ValueChanged { get; set; } }

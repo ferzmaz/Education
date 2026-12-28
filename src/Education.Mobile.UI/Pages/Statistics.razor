@@ -1,0 +1,37 @@
+@inherits UiPart
+@{ var reader = E.Statistics; var chosen = E.WorkspaceFolders.FirstOrDefault(f => f.Id == U.StatisticsFolder); var sum = reader.Summary(chosen?.Id); }
+<Head Menu="true" Title="@U.WorkspaceTitle(E.CurrentWorkspace)" />
+<h1>@T("Ваш прогресс", "Your progress")</h1>
+<button class="chip filter" @onclick="ChooseFolder"><Icon Name="folder" />@(chosen == null ? T("Все папки", "All folders") : Label(chosen))<Icon Name="auto" /></button>
+<div class="metrics"><div><b class="display">@sum.LearnedCards<i>/@sum.TotalCards</i></b><small>@T("выучено карточек", "cards learned")</small></div><div><b class="display">@sum.LearnedFolders<i>/@sum.TotalFolders</i></b><small>@T("выучено папок", "folders learned")</small></div><div><b class="display">@sum.RefreshCards</b><small>@T("нужно освежить", "need review")</small></div></div>
+<Segments Class="stretch" Items="@([(T("Обзор", "Overview"), false), (T("Реестр карточек", "Card registry"), true)])" Value="U.Registry" Pick="v => U.Registry = (bool)v!" />
+@if (U.Registry)
+{
+    var folders = E.WorkspaceFolders.Where(f => !f.Deleted && (chosen == null || f.Id == chosen.Id)).Select(f => f.Id).ToHashSet(); var q = U.StatisticsSearch.Trim();
+    var rows = E.State.Cards.Where(c => !c.Deleted && folders.Contains(c.FolderId) && (U.StatisticsStatus == null || reader.Card(c.Id).Status == U.StatisticsStatus) && (q.Length == 0 || c.Text.Russian.Contains(q, StringComparison.OrdinalIgnoreCase) || c.Text.Variants.Any(v => v.Answer.Contains(q, StringComparison.OrdinalIgnoreCase)))).ToList();
+    <label class="search"><Icon Name="search" /><input type="search" placeholder="@T("Поиск по словам", "Search words")" @bind="U.StatisticsSearch" @bind:event="oninput" autocomplete="off" autocapitalize="none" /></label>
+    <div class="chips"><button class="chip @(U.StatisticsStatus == null ? "on" : "")" @onclick="() => U.StatisticsStatus = null">@T("Все", "All")</button>@foreach (var m in Enum.GetValues<Mastery>()) { <button class="chip @(U.StatisticsStatus == m ? "on" : "")" @onclick="() => U.StatisticsStatus = m">@U.Mastered(m)</button> }</div>
+    <p class="hint">@T($"Найдено карточек: {rows.Count}", $"{rows.Count} cards found")</p>
+    <div class="cards"><Virtualize Items="rows" ItemSize="74" OverscanCount="8" Context="c"><button class="card fixed" @onclick="() => Detail(c)"><span class="card-text"><b>@string.Join(" / ", c.Text.Variants.Select(v => v.Answer))</b><span>@CardFormat.Display(c.Text.Russian)</span></span><em class="mastery @reader.Card(c.Id).Status.ToString().ToLowerInvariant()">@U.Mastered(reader.Card(c.Id).Status)</em></button></Virtualize></div>
+}
+else
+{
+    var today = DateOnly.FromDateTime(DateTime.Now); var (start, end) = StatisticsReader.Period(U.Anchor, U.Month); var latest = StatisticsReader.Period(today, U.Month).Start; var days = reader.Days(start, end, today, chosen?.Id); var pick = days.FirstOrDefault(d => d.Date == day);
+    <div class="period"><Segments Items="@([(T("Неделя", "Week"), false), (T("Месяц", "Month"), true)])" Value="U.Month" Pick="v => { U.Month = (bool)v!; U.Anchor = today; day = null; }" /><span class="grow"></span><button class="round boxed" aria-label="@T("Раньше", "Earlier")" @onclick="() => { U.Anchor = U.Month ? start.AddMonths(-1) : start.AddDays(-7); day = null; }"><Icon Name="left" /></button><button class="round boxed" aria-label="@T("Позже", "Later")" disabled="@(start >= latest)" @onclick="() => { U.Anchor = U.Month ? start.AddMonths(1) : start.AddDays(7); day = null; }"><Icon Name="right" /></button></div>
+    <p class="hint">@(pick == null ? (U.Month ? start.ToString("MMMM yyyy", U.Culture) : $"{start.ToString("d MMM", U.Culture)} — {end.ToString("d MMM yyyy", U.Culture)}") + T(" · впервые выучено", " · first achievements") : pick.Date.ToString("d MMMM yyyy", U.Culture) + (pick.Cards == null ? " · " + T("будущий день", "future day") : T($" · карточек {pick.Cards}, папок {pick.Folders}", $" · {pick.Cards} cards, {pick.Folders} folders")))</p>
+    @foreach (bool folders in new[] { false, true }) { <Chart @key="(folders, start, U.Month, chosen?.Id)" Title="@(folders ? T("Выучено папок", "Folders learned") : T("Выучено карточек", "Cards learned"))" Folders="folders" Days="days" Selected="day" Pick="d => day = day == d ? null : d" /> }
+    @if (E.CurrentWorkspaceId == Workspace.LegacyId && E.State.Statistics is { LegacyTimeZone.Length: > 0 } old) { <button class="link" @onclick="@(() => U.Info(T("Восстановление истории", "History recovery"), T($"Полностью {old.RecoveredFull}, частично {old.RecoveredPartial}, пропущено {old.RecoveredSkipped}.", $"{old.RecoveredFull} full, {old.RecoveredPartial} partial, {old.RecoveredSkipped} skipped.") + "\n\n" + string.Join("\n", old.MigrationIssues.Select(U.Issue))))">@T($"Восстановлено старых занятий: {old.RecoveredFull}", $"Recovered old sessions: {old.RecoveredFull}")</button> }
+    <span class="caption">@T("Папки · состояние сейчас", "Folders · current state")</span>
+    @foreach (var f in E.WorkspaceFolders.Where(f => !f.Deleted && (chosen == null || f.Id == chosen.Id)))
+    {
+        var p = reader.Folder(f.Id); var n = reader.Summary(f.Id); var (rate, delta, reason) = reader.LastRate(f.Id); double part = n.TotalCards == 0 ? 0 : 100d * n.LearnedCards / n.TotalCards;
+        <button class="panel folder-stat" @key="f.Id" @onclick="() => U.StatisticsFolder = chosen == null ? f.Id : null"><p class="chart-head"><b>@U.FolderLabel(f.Id)</b><em class="mastery @p.Status.ToString().ToLowerInvariant()">@U.Mastered(p.Status, true)</em></p><span class="progress"><i style="width:@part.ToString("0.#", CultureInfo.InvariantCulture)%"></i></span>
+            <dl><dt>@T("Карточки", "Cards")</dt><dd>@n.LearnedCards/@n.TotalCards · @part.ToString("0.#", U.Culture)%</dd><dt>@T("Последняя сдача", "Last submission")</dt><dd>@(rate == null ? T("Нет данных", "No data") : $"{rate:0.#}%")@(delta == null ? "" : $" ({delta:+0.#;-0.#;0})")</dd>@if (rate == null && reason.Length > 0) { <dt></dt><dd class="hint">@U.Issue(reason)</dd> }<dt>@T("Серия", "Streak")</dt><dd>@U.Series(p)</dd><dt>@T("Интервал", "Interval")</dt><dd>@(f.CompletedSessions == 0 ? T("Первичное занятие", "Initial session") : U.IntervalText(Engine.Intervals[(int)Math.Min(f.CompletedSessions - 1, 6)]))</dd><dt>@T("Срок", "Review")</dt><dd>@(f.Paused ? T("Напоминания на паузе", "Reminders paused") : U.ShortStatus(f))</dd></dl></button>
+    }
+}
+@code {
+    private DateOnly? day; private string Label(Folder f) => U.FolderLabel(f.Id) + (f.Deleted ? T(" (удалена)", " (deleted)") : "");
+    private Task ChooseFolder() => U.Menu(T("Показать папку", "Show folder"), [new(T("Все папки", "All folders"), "", () => Set(null), false, U.StatisticsFolder == null), .. E.WorkspaceFolders.Select(f => new MenuItem(Label(f), "", () => Set(f.Id), false, U.StatisticsFolder == f.Id))]);
+    private Task Set(Guid? id) { U.StatisticsFolder = id; U.Refresh(); return Task.CompletedTask; }
+    private Task Detail(Card c) { var p = E.Statistics.Card(c.Id); return U.Info(string.Join(" / ", c.Text.Variants.Select(v => v.Answer)), $"{CardFormat.Display(c.Text.Russian)}\n{U.FolderLabel(c.FolderId)}\n\n{U.Mastered(p.Status)}\n" + T("Серия: ", "Streak: ") + U.Series(p) + "\n" + T("Первое достижение: ", "First achievement: ") + (p.FirstDay ?? T("пока нет", "not yet"))); }
+}

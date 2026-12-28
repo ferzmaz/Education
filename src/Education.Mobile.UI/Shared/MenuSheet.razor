@@ -1,0 +1,6 @@
+@inherits SheetPart
+<h2 class="sheet-title menu-title">@Title</h2>
+<div class="menu">
+    @foreach (var item in Items) { <button class="menu-item @(item.Danger ? "bad" : "") @(item.Selected ? "on" : "")" @onclick="() => Close(item)">@if (item.Icon.Length > 0) { <Icon Name="@item.Icon" /> }<span>@item.Text</span>@if (item.Selected) { <Icon Name="check" /> }</button> }
+</div>
+@code { [Parameter] public string Title { get; set; } = ""; [Parameter] public MenuItem[] Items { get; set; } = []; }

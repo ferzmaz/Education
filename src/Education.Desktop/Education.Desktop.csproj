@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>WinExe</OutputType><TargetFramework>net10.0-windows10.0.19041.0</TargetFramework><UseWPF>true</UseWPF><UseWindowsForms>true</UseWindowsForms><AssemblyName>Education</AssemblyName><ApplicationManifest>app.manifest</ApplicationManifest><ApplicationIcon>Education.ico</ApplicationIcon><Product>Education</Product><AssemblyTitle>Education</AssemblyTitle><RuntimeIdentifier>win-x64</RuntimeIdentifier><WindowsPackageType>None</WindowsPackageType><WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained><WindowsAppSdkBootstrapInitialize>false</WindowsAppSdkBootstrapInitialize><WindowsAppSDKDeploymentManagerInitialize>false</WindowsAppSDKDeploymentManagerInitialize><SelfContained>true</SelfContained></PropertyGroup>
+ <ItemGroup><Using Remove="System.Drawing"/><Using Remove="System.Windows.Forms"/><ProjectReference Include="../Education.Core/Education.Core.csproj"/><PackageReference Include="QRCoder" Version="1.7.0"/><PackageReference Include="Microsoft.WindowsAppSDK" Version="1.8.260921001"/></ItemGroup>
+ <ItemGroup><Resource Include="Fonts/NunitoSans-Regular.ttf;Fonts/JetBrainsMonoNL-*.ttf;Fonts/Caveat-*.ttf"/><Content Include="Fonts/OFL.txt;Fonts/JetBrainsMono-OFL.txt;Fonts/Caveat-OFL.txt" CopyToOutputDirectory="PreserveNewest"/></ItemGroup>
+ <!-- The phone program made by build-mobile.ps1, offered on the Sync page. -->
+ <ItemGroup><Content Include="../../mobile/Education.apk" Link="phone/Education.apk" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../mobile/Education.apk')"/></ItemGroup>
+ <!-- The names Google gave this program, see README. Without the file the page says that the account is not set up. -->
+ <ItemGroup><Content Include="../../google/client.json" Link="google.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('../../google/client.json')"/></ItemGroup>
+ <!-- app\ is the live installation: publish with build.ps1 and update it with install.ps1. -->
+ <Target Name="ProtectInstalledProgram" BeforeTargets="PrepareForPublish" Condition="'$(PublishDir)'!='' And '$([MSBuild]::NormalizeDirectory($(PublishDir)))'=='$([MSBuild]::NormalizeDirectory($(MSBuildThisFileDirectory), ../../app))'">
+  <Error Text="app is the live installation. Use build.ps1 and install.ps1."/>
+ </Target>
+</Project>

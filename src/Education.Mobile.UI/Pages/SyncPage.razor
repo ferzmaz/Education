@@ -1,0 +1,70 @@
+@inherits UiPart
+@inject IJSRuntime Js
+@{ var y = U.Sync; }
+<Head Menu="@U.Open" Title="@(U.Open ? U.WorkspaceTitle(E.CurrentWorkspace) : "education")" />
+<h1>@T("Синхронизация", "Sync")</h1>
+<div class="link-picture @(y.Paired ? y.State.ToString().ToLowerInvariant() : "off")" aria-hidden="true"><Icon Name="phone" /><span class="wire"><i></i><i></i><i></i></span><Icon Name="computer" /></div>
+@if (!y.Paired)
+{
+    <p class="lead center">@T("Свяжите телефон с компьютером, и слова, занятия, статистика и сроки повторения станут общими.", "Connect the phone to the computer, and words, sessions, statistics and review dates become shared.")</p>
+    <p class="hint center">@T("Есть два способа. Можно включить любой или оба.", "There are two ways. Use either or both.")</p>
+    <section class="panel"><h3>@T("Через аккаунт Google", "Through a Google account")</h3>
+        <p>@T("Работает везде, где есть интернет. Компьютер может быть выключен: он заберёт всё, когда включится.", "Works wherever there is internet. The computer may be off: it takes everything when it starts.")</p>
+        <button class="accent wide" disabled="@busy" @onclick="SignIn">@(busy ? T("Соединяю…", "Connecting…") : T("Войти через Google", "Sign in with Google"))</button>
+        <p class="hint">@T("На компьютере войдите в тот же аккаунт: Education → «Синхронизация». Копия данных хранится в скрытой папке на вашем Google Диске.", "Sign in to the same account on the computer: Education → Sync. A copy of the data is kept in a hidden folder on your Google Drive.")</p></section>
+}
+@if (!y.Direct && y.State != SyncState.Choice)
+{
+    <section class="panel"><h3>@T("По домашней сети", "Over the home network")</h3>
+        @if (y.Paired) { <p>@T("Необязательно: дома обмен пойдёт напрямую и сразу.", "Optional: at home the exchange goes directly and at once.")</p> }
+        <ol class="steps"><li>@T("Телефон и компьютер должны быть в одной домашней сети: телефон по Wi-Fi, компьютер по Wi-Fi или кабелю.", "The phone and the computer must be in the same home network: the phone on Wi-Fi, the computer on Wi-Fi or cable.")</li><li>@T("На компьютере откройте Education → «Синхронизация» и включите обмен по домашней сети. Появится QR-код.", "On the computer open Education → Sync and switch on the home network. A QR code appears.")</li><li>@T("Нажмите кнопку ниже и наведите камеру на код.", "Press the button below and point the camera at the code.")</li></ol>
+        <button class="accent wide" disabled="@busy" @onclick="Scan"><Icon Name="scan" />@(busy ? T("Соединяю…", "Connecting…") : T("Сканировать код", "Scan the code"))</button>
+        <button class="link" @onclick="() => typing = !typing">@T("Ввести код вручную", "Type the code")</button>
+        @if (typing) { <form class="reveal" @onsubmit="() => Pair(code)"><input class="code" placeholder="ABCD-EFGH-JKMN" @bind="code" @bind:event="oninput" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" /><button class="outline wide" type="submit" disabled="@(busy || SyncWire.CleanCode(code).Length != 12)">@T("Связать", "Connect")</button></form> }
+        @if (!y.Paired && y.Error.Length > 0) { <p class="problem reveal" role="alert">@Errors.Get(y.Error, E.State.Settings.Language)</p> }
+    </section>
+}
+@if (y.Paired && y.State == SyncState.Choice)
+{
+    <section class="panel due"><h3>@T("Данные разошлись", "The data went apart")</h3><p>@T("На одном из устройств восстановили старую копию или подключили другую базу. Программа не соединяет такие данные сама. Выберите, что сделать:", "An older copy was restored on one of the devices, or another database was connected. The program does not join such data on its own. Choose what to do:")</p>
+        <button class="accent wide" disabled="@busy" @onclick="() => Resolve(true)">@T("Соединить оба", "Join both")</button><p class="hint">@T("Каждая папка останется такой, как там, где её история полнее, чаще всего на компьютере. С другого устройства добавятся новые слова, папки и ответы. Удалённое не вернётся.", "Each folder stays as on the device with its fuller history, usually the computer. New words, folders and answers of the other device are added. Deleted things do not return.")</p>
+        <button class="outline wide" disabled="@busy" @onclick="() => Resolve(false)">@T("Взять всё с компьютера", "Take everything from the computer")</button><p class="hint">@T("То, что есть только на телефоне, пропадёт. Перед заменой сохранится копия.", "Things that exist only on the phone are lost. A copy is saved first.")</p></section>
+}
+else if (y.Paired)
+{
+    <p class="lead center">@Status()</p>
+    <section class="panel"><p class="status-line"><b>@(y.Settings.HubName.Length > 0 ? y.Settings.HubName : T("Компьютер", "Computer"))</b><small>@(y.Settings.LastAt == 0 ? T("обмена ещё не было", "no exchange yet") : T("последний обмен ", "last exchange ") + U.LocalTime(y.Settings.LastAt))</small></p>
+        @if (y.Settings.Cloud) { <p class="hint">@T("Аккаунт: ", "Account: ")@(y.Settings.Account.Length > 0 ? y.Settings.Account : "Google")</p> }
+        @if (y.State == SyncState.SignIn) { <button class="accent wide" disabled="@busy" @onclick="SignIn">@T("Войти ещё раз", "Sign in again")</button> }
+        else if (y.State == SyncState.Full) { <p class="problem">@Errors.Get("CloudFull", E.State.Settings.Language)</p> }
+        else if (y.State == SyncState.Denied) { <p class="problem">@T("Компьютер больше не узнаёт этот телефон. Отключите его ниже и свяжите заново: данные на телефоне останутся.", "The computer no longer knows this phone. Disconnect below and connect again: the data on the phone stays.")</p> }
+        else if (y.State == SyncState.Failed) { <p class="problem">@Errors.Get(y.Error, E.State.Settings.Language)</p> }
+        else if (Math.Abs(y.Skew) > 120000) { <p class="problem">@T("Часы телефона и компьютера расходятся больше чем на 2 минуты. Включите на обоих автоматическое время, иначе сроки повторения будут неточными.", "The clocks of the phone and the computer differ by more than 2 minutes. Switch on automatic time on both, or review dates will be inexact.")</p> }
+        <button class="accent wide" disabled="@(y.State == SyncState.Working)" @onclick="() => y.Run(true)"><Icon Name="sync" Class="@(y.State == SyncState.Working ? "spin" : "")" />@T("Синхронизировать сейчас", "Sync now")</button></section>
+    @if (!y.Settings.Cloud)
+    {
+        <section class="panel"><h3>@T("Через аккаунт Google", "Through a Google account")</h3>
+        <p>@T("Работает везде, где есть интернет. Компьютер может быть выключен: он заберёт всё, когда включится.", "Works wherever there is internet. The computer may be off: it takes everything when it starts.")</p>
+        <button class="accent wide" disabled="@busy" @onclick="SignIn">@(busy ? T("Соединяю…", "Connecting…") : T("Войти через Google", "Sign in with Google"))</button>
+        <p class="hint">@T("На компьютере войдите в тот же аккаунт: Education → «Синхронизация». Копия данных хранится в скрытой папке на вашем Google Диске.", "Sign in to the same account on the computer: Education → Sync. A copy of the data is kept in a hidden folder on your Google Drive.")</p></section>
+    }
+}
+<section class="panel"><h3>@T("Как это работает", "How it works")</h3>
+    <ul class="facts"><li>@T("Обмен идёт сам, нажимать ничего не нужно. По домашней сети — сразу, через аккаунт — примерно за минуту.", "The exchange runs by itself, nothing to press. Over the home network at once, through the account within about a minute.")</li><li>@T("Без интернета занимайтесь как обычно. Всё сохранится на телефоне и уйдёт на компьютер, когда появится связь.", "Without internet just study as usual. Everything is kept on the phone and goes to the computer as soon as there is a connection.")</li><li>@T("Повторили на телефоне — на компьютере это тоже засчитано, а следующий срок у обоих один.", "A review done on the phone also counts on the computer, and both have the same next date.")</li><li>@T("Если повторить одно и то же на обоих до обмена, в истории останутся оба занятия, а интервал сдвинется на один шаг.", "If you do the same review on both before an exchange, both sessions stay in the history and the interval moves one step.")</li><li>@T("Если одну карточку исправить на обоих до обмена, останется более поздняя версия.", "If you correct the same card on both before an exchange, the later version stays.")</li><li>@T("Оформление и язык у каждого устройства свои.", "Each device keeps its own look and language.")</li><li>@T("По домашней сети данные идут напрямую и зашифрованы. Через аккаунт они лежат на вашем Google Диске под защитой Google, без дополнительного шифрования Education. Других файлов программа не видит.", "Over the home network data goes directly, encrypted. Through the account it is kept on your Google Drive, protected by Google, without additional encryption by Education. The program sees no other files.")</li></ul></section>
+<section class="panel"><h3>@T("Если не соединяется по домашней сети", "If the home network does not connect")</h3>
+    <ul class="facts"><li>@T("Проверьте, что Education запущен на компьютере: его значок есть возле часов.", "Check that Education is running on the computer: its icon is next to the clock.")</li><li>@T("Телефон должен быть в домашнем Wi-Fi, а не в мобильной или гостевой сети.", "The phone must use the home Wi-Fi, not mobile data or a guest network.")</li><li>@T("Выключите VPN на телефоне и на компьютере.", "Switch off VPN on the phone and on the computer.")</li><li>@T("На компьютере в «Синхронизации» должно быть написано, что доступ в сети разрешён.", "The Sync page on the computer must say that network access is allowed.")</li></ul>
+    @if (y.Paired) { <button class="danger-link" @onclick="Unpair">@T("Отключить от компьютера", "Disconnect from the computer")</button> }</section>
+@code {
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (U.Link is not { } link || busy) return; U.Link = null;
+        if (await U.Ask(T("Связать с компьютером?", "Connect to the computer?"), T("Телефон получит слова и статистику с компьютера, показавшего этот код, и отправит ему свои.", "The phone receives words and statistics from the computer that showed this code and sends its own."), T("Связать", "Connect"))) await Pair(link);
+    }
+    private bool busy, typing; private string code = "";
+    private string Status() => U.Sync.State switch { SyncState.Working => T("Обмениваюсь данными…", "Exchanging data…"), SyncState.Waiting => U.Sync.ComputerHere ? T("Отправлено в аккаунт. Компьютер заберёт, когда будет включён.", "Sent to the account. The computer takes it when it is on.") : T("Отправлено в аккаунт. Теперь войдите в тот же аккаунт на компьютере.", "Sent to the account. Now sign in to the same account on the computer."), SyncState.SignIn => Errors.Get("CloudSignIn", E.State.Settings.Language), SyncState.Full => T("Обмен остановлен.", "The exchange has stopped."), SyncState.Offline when U.Sync.Settings.Cloud => T("Сейчас нет связи. Изменения уйдут сами, когда она появится.", "No connection now. Changes will go by themselves as soon as there is one."), SyncState.Done when !U.Sync.Pending => T("Всё совпадает с компьютером.", "Everything matches the computer."), SyncState.Offline => U.Sync.Pending ? T("Компьютер сейчас недоступен. Изменения уйдут, когда он появится.", "The computer is not available now. Changes will go as soon as it is.") : T("Компьютер сейчас недоступен. Обмен начнётся сам.", "The computer is not available now. The exchange will start by itself."), SyncState.Denied => T("Нужно связать заново.", "Please connect again."), SyncState.Failed => T("Обмен не удался.", "The exchange failed."), _ => T("Есть изменения для обмена.", "There are changes to exchange.") };
+    private Task Scan() => U.Run(async () => { if (await U.Phone.Scan(T("Наведите на код в окне Education на компьютере", "Point at the code in Education on the computer")) is { Length: > 0 } text) await Pair(text); });
+    private Task SignIn() => U.Run(async () => { busy = true; StateHasChanged(); try { if (!await U.Sync.Alone(async () => { if (await U.Phone.SignIn() is not { } account) return false; return await U.Sync.SignedIn(account); })) return; await U.Sync.Run(true); U.ApplyBars(); U.Phone.DueChanged(); if (U.Sync.State is SyncState.Waiting or SyncState.Done) U.Say(T("Вход выполнен", "Signed in")); if (!U.Phone.Reminders().Allowed) await U.Phone.AskReminders(); } finally { busy = false; U.Refresh(); } });
+    private Task Pair(string text) => U.Run(async () => { busy = true; StateHasChanged(); try { if (await U.Sync.Pair(text)) { code = ""; typing = false; await U.Sync.Run(true); U.ApplyBars(); U.Phone.DueChanged(); U.Say(T("Телефон связан с компьютером", "The phone is connected")); if (!U.Phone.Reminders().Allowed) await U.Phone.AskReminders(); } } finally { busy = false; U.Refresh(); } });
+    private Task Resolve(bool join) => U.Run(async () => { if (!join) { if (!await U.Ask(T("Взять всё с компьютера?", "Take everything from the computer?"), T("Данные телефона заменятся данными компьютера.", "The phone's data is replaced with the computer's."), T("Заменить", "Replace"), true)) return; U.Data.AutoBackup(); } busy = true; StateHasChanged(); try { await U.Sync.Run(true, join); } finally { busy = false; U.Refresh(); } });
+    private Task Unpair() => U.Run(async () => { if (await U.Ask(T("Отключить телефон?", "Disconnect the phone?"), T("Слова и статистика останутся и здесь, и на компьютере. Обмен прекратится, пока вы не свяжете их снова.", "Words and statistics stay both here and on the computer. The exchange stops until you connect them again."), T("Отключить", "Disconnect"), true)) { await U.Sync.Alone(async () => { bool account = U.Sync.Settings.Cloud; U.Sync.Unpair(); if (account) await U.Phone.SignOut(); return true; }); U.Refresh(); } });
+}

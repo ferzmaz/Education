@@ -1,0 +1,7 @@
+@inherits SheetPart
+<h2 class="sheet-title">@T("Новое пространство", "New workspace")</h2>
+<p class="hint">@T("Отдельные материалы, занятия и статистика. Языки можно изменить позже.", "Separate materials, sessions and statistics. Languages can be changed later.")</p>
+<label class="caption" for="space-name">@T("Название", "Name")</label><input id="space-name" @bind="name" @bind:event="oninput" autocomplete="off" />
+<div class="pair"><div><span class="caption">@T("Язык вопроса", "Question")</span><LanguageSelect @bind-Value="question" /></div><div><span class="caption">@T("Язык ответа", "Answer")</span><LanguageSelect @bind-Value="answer" /></div></div>
+<div class="actions end"><button class="quiet" @onclick="() => Close()">@T("Отмена", "Cancel")</button><button class="primary" disabled="@string.IsNullOrWhiteSpace(name)" @onclick="Create">@T("Создать", "Create")</button></div>
+@code { private string name = "", question = "uk", answer = "sk"; private Task Create() => U.Run(() => Close(E.CreateWorkspace(name, new() { Question = question, Answer = answer }))); }

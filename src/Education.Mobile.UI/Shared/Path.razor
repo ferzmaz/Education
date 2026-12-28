@@ -1,0 +1,3 @@
+@inherits UiPart
+<nav class="path" aria-label="@T("Путь", "Path")"><button @onclick="@(() => U.Tab("home"))">@T("Главная", "Home")</button>@foreach (var n in E.Ancestors(Id)) { <Icon Name="right" /><button @onclick="() => U.Node(n.Id)">@E.NodeName(n)</button> }</nav>
+@code { [Parameter] public Guid Id { get; set; } }

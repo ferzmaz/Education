@@ -1,0 +1,11 @@
+@inherits SheetPart
+<h2 class="sheet-title">@Title</h2>
+<p class="message">@Message</p>
+<div class="actions end">
+    @if (Cancel) { <button class="quiet" @onclick="() => Close()">@T("Отмена", "Cancel")</button> }
+    <button class="@(Danger ? "danger" : "primary")" @onclick="() => Close(true)">@(Ok ?? "OK")</button>
+</div>
+@code {
+    [Parameter] public string Title { get; set; } = ""; [Parameter] public string Message { get; set; } = ""; [Parameter] public string? Ok { get; set; }
+    [Parameter] public bool Cancel { get; set; } [Parameter] public bool Danger { get; set; }
+}

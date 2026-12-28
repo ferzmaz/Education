@@ -1,0 +1,25 @@
+@inherits UiPart
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+<Head Menu="true" Title="@U.WorkspaceTitle(E.CurrentWorkspace)">@if (Topic is Guid menu) { <button class="round" aria-label="@T("Действия", "Actions")" @onclick="() => U.NodeMenu(E.Node(menu))"><Icon Name="more" /></button> }</Head>
+@if (Topic is Guid id) { <Path Id="id" /><h1 class="@(E.Node(id).Size == TopicSize.Large ? "huge" : "")">@E.Node(id).Name</h1> }
+else { <h1>@T("Ваши темы и папки", "Your topics and folders")</h1><p class="lead">@T("Слова, которые хочется запомнить.", "Words you want to remember.")</p> }
+@{ var items = E.Children(Topic); }
+<div class="tiles" id="tiles" data-drop="grid">
+    @foreach (var n in items)
+    {
+        bool topic = n.Kind == LibraryKind.Topic; var f = topic ? null : E.Folder(n.Id);
+        <button class="tile @(topic ? n.Size == TopicSize.Large ? "wide large" : "topic" : "") @(f != null && U.IsDue(f) ? "due" : "")" data-id="@n.Id" @key="n.Id" @onclick="() => U.Node(n.Id)">
+            <Icon Name="@(topic ? "topic" : "folder")" /><b class="display">@E.NodeName(n)</b>
+            @if (topic) { <small>@T($"Тема · внутри: {E.Children(n.Id).Count}", $"Topic · {E.Children(n.Id).Count} inside")</small> } else { <small>@T($"Карточек: {E.Cards(n.Id).Count}", $"Cards: {E.Cards(n.Id).Count}")</small><small class="status">@U.ShortStatus(f!)</small> }
+        </button>
+    }
+    <button class="tile add" @onclick="() => U.Create(Topic)"><Icon Name="plus" /><b>@T("Создать", "Create")</b></button>
+</div>
+@if (items.Count > 1) { <p class="hint center">@T("Удерживайте плитку, чтобы изменить порядок.", "Hold a tile to change the order.")</p> }
+@code {
+    [Parameter] public Guid? Topic { get; set; } private DotNetObjectReference<Library>? self;
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) await Js.InvokeVoidAsync("edu.drag", "tiles", self = DotNetObjectReference.Create(this)); }
+    [JSInvokable] public Task Drop(string id, string? target, string mode) => U.Run(() => { var moving = Guid.Parse(id); if (target == null || E.Node(moving).ParentId != Topic) return; var rest = E.Children(Topic).Where(n => n.Id != moving).ToList(); int index = rest.FindIndex(n => n.Id == Guid.Parse(target)); if (index < 0) return; E.MoveNode(moving, Topic, index + (mode == "after" ? 1 : 0)); U.Done(); });
+    public async ValueTask DisposeAsync() { base.Dispose(); self?.Dispose(); await ValueTask.CompletedTask; }
+}

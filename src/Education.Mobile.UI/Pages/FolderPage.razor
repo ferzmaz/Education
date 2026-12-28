@@ -1,0 +1,40 @@
+@inherits UiPart
+@{ var f = E.Folder(Id); var cards = E.Cards(Id); var planned = E.Active(Id, false); var free = E.Active(Id, true); bool ready = cards.Count > 0 && (planned != null || f.DueAt == null || U.IsDue(f)), finish = planned != null && E.CanFinish(planned); }
+<Head Menu="true" Title="@U.WorkspaceTitle(E.CurrentWorkspace)"><button class="round" aria-label="@T("Управление папкой", "Manage folder")" @onclick="() => U.NodeMenu(E.Node(Id))"><Icon Name="more" /></button></Head>
+<Path Id="Id" />
+<h1>@f.Name</h1>
+<section class="panel @(U.IsDue(f) ? "due" : "")">
+    <p class="status-line"><b class="@(U.IsDue(f) ? "accent-text" : "")">@U.ShortStatus(f)</b><small>@T($"Карточек: {cards.Count}", $"Cards: {cards.Count}")</small></p>
+    @foreach (var note in U.StatusNotes(f)) { <p class="hint">@note</p> }
+    @if (finish) { <button class="primary wide" @onclick="() => U.Run(() => U.Finish(planned!))">@T($"Закончить · повторить через {U.Interval(Id)}", $"Finish · review in {U.Interval(Id)}")</button> }
+    <button class="@(finish ? "outline" : "primary") wide" disabled="@(!ready)" @onclick="() => U.Run(() => U.Study(Id, false))">@(planned != null ? T("Продолжить занятие", "Resume session") : T("Начать занятие", "Start session"))</button>
+    <button class="outline wide" disabled="@(cards.Count == 0)" @onclick="() => U.Run(() => U.Study(Id, true))">@(free != null ? T("Продолжить свободную", "Resume free practice") : T("Свободная тренировка", "Free practice"))</button>
+</section>
+<Segments Class="stretch" Items="@([(T("Карточки", "Cards"), "cards"), (T("Трудные", "Difficult"), "hard"), (T("История", "History"), "history")])" Value="U.FolderTab" Pick="v => { U.FolderTab = (string)v!; selected.Clear(); }" />
+@if (U.FolderTab == "history") { <History Folder="Id" /> }
+else
+{
+    var errors = U.FolderTab == "hard" ? E.State.Attempts.Where(a => a.Outcome != Outcome.Correct).GroupBy(a => a.CardId).ToDictionary(g => g.Key, g => g.Count()) : []; var shown = (U.FolderTab == "hard" ? cards.Where(c => errors.ContainsKey(c.Id)).OrderByDescending(c => errors[c.Id]) : cards.AsEnumerable()).Where(Found).ToList();
+    <div class="toolbar"><button class="primary" @onclick="() => U.Run(() => U.EditCard(Id, null))"><Icon Name="plus" />@T("Карточка", "Card")</button><button class="outline" @onclick="() => U.Run(() => U.Import(Id))"><Icon Name="paste" />@T("Вставить список", "Paste list")</button><button class="round boxed" aria-label="@T("Список в буфер", "Copy text")" @onclick="CopyText"><Icon Name="copy" /></button></div>
+    @if (cards.Count > 5) { <label class="search"><Icon Name="search" /><input type="search" placeholder="@T("Найти карточку", "Find card")" @bind="query" @bind:event="oninput" autocomplete="off" autocapitalize="none" /></label> }
+    @if (shown.Count == 0) { <p class="empty">@(query.Length > 0 ? T("Ничего не найдено.", "Nothing found.") : U.FolderTab == "hard" ? T("Пока нет слов с ошибками.", "No difficult words yet.") : T("Добавьте первую карточку или вставьте список.", "Add your first card or paste a list."))</p> }
+    <div class="cards">
+        @foreach (var c in shown)
+        {
+            bool on = selected.Contains(c.Id);
+            <div class="card @(on ? "on" : "")" @key="c.Id"><button class="tick @(on ? "on" : "")" aria-label="@T("Выбрать карточку", "Select card")" @onclick="() => { if (!selected.Remove(c.Id)) selected.Add(c.Id); }">@if (on) { <Icon Name="check" /> }</button>
+                <button class="card-text" @onclick="() => U.Run(() => U.EditCard(Id, c))"><span>@CardFormat.Display(c.Text.Russian)</span><b>@CardFormat.Display(c.Text.English)</b></button>@if (errors.TryGetValue(c.Id, out int count)) { <em class="count">@count</em> } else { <Icon Name="edit" Class="dim" /> }</div>
+        }
+    </div>
+}
+@if (selected.Count > 0)
+{
+    <div class="bulk reveal"><b>@T($"Выбрано: {selected.Count}", $"Selected: {selected.Count}")</b><button class="round" aria-label="@T("Копировать в папку", "Copy to folder")" @onclick="Copy"><Icon Name="copy" /></button><button class="round bad" aria-label="@T("Удалить выбранные", "Delete selected")" @onclick="Delete"><Icon Name="trash" /></button><button class="round" aria-label="@T("Снять выделение", "Clear selection")" @onclick="() => selected.Clear()"><Icon Name="close" /></button></div>
+}
+@code {
+    [Parameter] public Guid Id { get; set; } private readonly HashSet<Guid> selected = []; private string query = "";
+    private bool Found(Card c) => query.Trim() is not { Length: > 0 } q || CardFormat.Display(c.Text.English).Contains(q, StringComparison.OrdinalIgnoreCase) || CardFormat.Display(c.Text.Russian).Contains(q, StringComparison.OrdinalIgnoreCase);
+    private Task CopyText() => U.Run(async () => { var list = E.Cards(Id).Where(c => selected.Count == 0 || selected.Contains(c.Id)).ToList(); await U.Phone.Copy(string.Join("\n", list.Select(c => CardFormat.Export(c.Text)))); U.Say(T($"Скопировано карточек: {list.Count}", $"Copied {list.Count} cards")); });
+    private Task Copy() => U.Run(async () => { await U.Show<CopySheet>(new() { ["Source"] = Id, ["Selected"] = selected.ToList() }, true); selected.Clear(); });
+    private Task Delete() => U.Run(async () => { if (!await U.ConfirmChange(Id, T($"Удалить карточек: {selected.Count}?", $"Delete {selected.Count} cards?"))) return; E.DeleteCards(Id, selected); selected.Clear(); U.Done(); });
+}

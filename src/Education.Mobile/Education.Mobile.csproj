@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+ <!-- The Android program. Built with build-mobile.ps1: it needs the Android tools in C:\AI\Tools\android. -->
+ <PropertyGroup><TargetFramework>net10.0-android</TargetFramework><OutputType>Exe</OutputType><UseMaui>true</UseMaui><SingleProject>true</SingleProject><RootNamespace>Education.Mobile</RootNamespace><EnableDefaultCssItems>false</EnableDefaultCssItems>
+  <ApplicationTitle>Education</ApplicationTitle><ApplicationId>app.education.vocabulary</ApplicationId><ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+  <!-- 1.2.3 becomes 10203: Android installs only a higher number. -->
+  <ApplicationVersion>$([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Major), 10000)), $([MSBuild]::Add($([MSBuild]::Multiply($([System.Version]::Parse($(Version)).Minor), 100)), $([System.Version]::Parse($(Version)).Build)))))</ApplicationVersion>
+  <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion><RuntimeIdentifiers Condition="'$(PhoneAbis)'==''">android-arm64;android-arm</RuntimeIdentifiers><RuntimeIdentifiers Condition="'$(PhoneAbis)'!=''">$(PhoneAbis)</RuntimeIdentifiers><AndroidPackageFormats>apk</AndroidPackageFormats>
+  <DefineConstants Condition="'$(PhoneAbis)'=='android-x64'">$(DefineConstants);EMULATOR</DefineConstants>
+  <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault></PropertyGroup>
+ <ItemGroup><MauiIcon Include="Resources/icon.svg" ForegroundFile="Resources/iconfg.svg" Color="#141414"/><MauiSplashScreen Include="Resources/splash.svg" Color="#141414" BaseSize="128,128"/></ItemGroup>
+ <ItemGroup><PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)"/><PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)"/><PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4"/><PackageReference Include="Xamarin.GooglePlayServices.Auth" Version="121.4.0.1"/><ProjectReference Include="../Education.Mobile.UI/Education.Mobile.UI.csproj"/></ItemGroup>
+</Project>

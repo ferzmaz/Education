@@ -1,0 +1,15 @@
+@inherits UiPart
+@{ var sessions = E.State.Sessions.Where(s => s.FolderId == Folder).OrderByDescending(s => s.StartedAt).ToList(); var ids = sessions.Select(s => s.Id).ToHashSet(); var rounds = E.State.Rounds.Where(r => ids.Contains(r.SessionId)).ToLookup(r => r.SessionId); var own = rounds.SelectMany(g => g).Select(r => r.Id).ToHashSet(); var attempts = E.State.Attempts.Where(a => own.Contains(a.RoundId)).ToLookup(a => a.RoundId); }
+@if (sessions.Count == 0) { <p class="empty">@T("Занятий ещё не было.", "No sessions yet.")</p> }
+@foreach (var s in sessions)
+{
+    <section class="session"><b>@U.LocalTime(s.StartedAt)</b><small>@U.ModeText(s.Mode) · @U.LifeText(s.State)</small>
+        @foreach (var r in rounds[s.Id])
+        {
+            var list = attempts[r.Id].ToList(); bool open = opened.Contains(r.Id);
+            <button class="round-line" aria-expanded="@(open ? "true" : "false")" @onclick="() => { if (!opened.Remove(r.Id)) opened.Add(r.Id); }"><Icon Name="right" Class="@(open ? "turned" : "")" /><span>@T($"Круг {r.Number}: {U.LifeText(r.State)}", $"Round {r.Number}: {U.LifeText(r.State)}")<small>@T($"попыток {list.Count}, ошибок {list.Count(a => a.Outcome != Outcome.Correct)}", $"{list.Count} attempts, {list.Count(a => a.Outcome != Outcome.Correct)} errors")</small></span></button>
+            @if (open) { <div class="reveal attempts">@foreach (var a in list) { <p><i class="mark @(a.Outcome == Outcome.Correct ? "good" : "bad")">@(a.Outcome == Outcome.Correct ? "✓" : "×")</i><span>@CardFormat.DisplayPair(r.Cards.Single(c => c.CardId == a.CardId).Text)<small>@(a.Outcome == Outcome.DontRemember ? T("Не помню", "I don't remember") : a.Answer) · @U.LocalTime(a.At)</small></span></p> }</div> }
+        }
+    </section>
+}
+@code { [Parameter] public Guid Folder { get; set; } private readonly HashSet<Guid> opened = []; }

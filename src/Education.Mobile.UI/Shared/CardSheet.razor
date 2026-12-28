@@ -1,0 +1,65 @@
+@inherits SheetPart
+@inject IJSRuntime Js
+<form class="full" @onsubmit="() => Save(false)">
+    <div class="full-head"><button type="button" class="round" aria-label="@T("Отмена", "Cancel")" @onclick="() => Close()"><Icon Name="close" /></button><h2>@(Initial == null ? T("Новая карточка", "New card") : T("Редактировать карточку", "Edit card"))</h2></div>
+    <div class="full-body" id="card-body">
+        <div class="field-head"><span>@T("Вопрос", "Question")</span><i>@U.Language(languages.Question)</i></div>
+        <textarea id="card-question" rows="1" class="big auto" lang="@languages.Question" placeholder="@For(languages.Question)" @bind="question" @bind:event="oninput" @bind:after="Typed" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="next"></textarea>
+        <p class="hint">@T("Несколько переводов разделяйте точкой с запятой", "Separate several meanings with a semicolon") &nbsp;;</p>
+        <div class="field-head"><span>@T("Ответ", "Answer")</span><i>@U.Language(languages.Answer)</i></div>
+        @for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            <div class="answer-row reveal" @key="row">
+                @if (i > 0) { <p class="or">@T("или", "or")</p> }
+                <div class="answer-line"><textarea id="@row.Id" rows="1" class="big auto" lang="@languages.Answer" placeholder="@For(languages.Answer)" @bind="row.Answer" @bind:event="oninput" @bind:after="Typed" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done"></textarea>
+                    @if (rows.Count > 1) { <button type="button" class="round" aria-label="@T("Убрать этот ответ", "Remove this answer")" @onclick="() => Remove(row)"><Icon Name="close" /></button> }</div>
+                @if (Parts(row.Answer).Length > 1) { <button type="button" class="chip on" @onclick="() => Split(row)">@T("Это разные ответы? Разделить", "Separate answers? Split them")</button> }
+                @if (row.NoteOpen) { <input class="note reveal" id="@("n" + row.Id)" placeholder="@T("Пояснение: видно после ответа", "Note: shown after you answer")" @bind="row.Note" @bind:event="oninput" autocomplete="off" /> }
+                else { <button type="button" class="link" @onclick="() => OpenNote(row)">@T("+ пояснение", "+ note")</button> }
+            </div>
+        }
+        @if (rows.Count > 1) { <p class="hint">@T("Засчитается любой из этих ответов.", "Any one of these answers counts as correct.")</p> }
+        <button type="button" class="wide outline" @onclick="Add"><Icon Name="plus" />@T("Ещё один правильный ответ", "Another correct answer")</button>
+        <p class="hint">@(Initial == null ? T("Новая карточка начнёт расписание папки заново.", "A new card restarts this folder's schedule.") : T("Незавершённый круг отменится, история сохранится.", "Unfinished rounds are cancelled, history is kept."))</p>
+    </div>
+    <div class="full-foot">
+        @if (problem.Length > 0) { <p class="problem reveal" role="alert">@problem</p> }
+        <div class="actions"><button type="submit" class="accent">@T("Сохранить", "Save")</button>@if (Initial == null) { <button type="button" class="outline" @onclick="() => Save(true)">@T("Сохранить и ещё", "Save and add another")</button> }</div>
+    </div>
+</form>
+@code {
+    [Parameter] public CardText? Initial { get; set; }
+    private sealed class Row { public readonly string Id = "a" + Guid.NewGuid().ToString("N"); public string Answer = "", Note = "", StoredNote = ""; public bool NoteOpen, Stored; }
+    private CardLanguages languages = new(); private readonly List<Row> rows = []; private string question = "", problem = "", before = ""; private string? focus; private bool resize = true;
+    private static string Example(string language) => language switch { "sk" => "pracovať", "uk" => "працювати", "ru" => "работать", _ => "work" };
+    private string For(string language) => T("например, ", "for example, ") + Example(language);
+    protected override void OnInitialized()
+    {
+        base.OnInitialized(); languages = Initial == null ? DataJson.Clone(E.CurrentWorkspace.InputLanguages) : new() { Question = Initial.QuestionLanguage, Answer = Initial.AnswerLanguage }; question = Initial?.Russian ?? "";
+        foreach (var v in Initial?.Variants ?? []) { var note = CardNotes.Shown(v.Notes); rows.Add(new() { Answer = v.Answer, Note = note, StoredNote = v.Notes.Trim(), NoteOpen = note.Length > 0, Stored = true }); }
+        if (rows.Count == 0) rows.Add(new()); before = Content(); focus = Initial == null ? "card-question" : null;
+        Sheet.CanClose = async () => Content() == before || await U.Ask(T("Закрыть без сохранения?", "Close without saving?"), T("Введённый текст не сохранится.", "The text you typed will be lost."), T("Закрыть", "Close"), true);
+    }
+    private string Content() => question + "\n" + string.Join("\n", rows.Select(r => r.Answer + "|" + r.Note));
+    protected override async Task OnAfterRenderAsync(bool first) { if (resize) { resize = false; await Js.InvokeVoidAsync("edu.grow"); } if (focus is { } id) { focus = null; await Js.InvokeVoidAsync("edu.focus", id, false); } }
+    private void Typed() { problem = ""; resize = true; }
+    private static string[] Parts(string answer) => System.Text.RegularExpressions.Regex.Split(answer, @"\s+/\s+").Select(p => p.Trim()).Where(p => p.Length > 0).ToArray();
+    private void Split(Row row) { var parts = Parts(row.Answer); if (parts.Length < 2) return; int at = rows.IndexOf(row); row.Answer = parts[0]; rows.InsertRange(at + 1, parts.Skip(1).Select(p => new Row { Answer = p })); focus = rows[at + parts.Length - 1].Id; resize = true; }
+    private void Add() { rows.Add(new()); focus = rows[^1].Id; }
+    private void Remove(Row row) { if (rows.Count > 1) rows.Remove(row); problem = ""; }
+    private void OpenNote(Row row) { row.NoteOpen = true; focus = "n" + row.Id; }
+    private async Task Save(bool another)
+    {
+        question = question.Replace("\r", "").Replace("\n", " "); foreach (var r in rows) { r.Answer = r.Answer.Replace("\r", "").Replace("\n", " "); r.Note = r.Note.Replace("\r", "").Replace("\n", " "); }
+        if (string.IsNullOrWhiteSpace(question)) { problem = T("Напишите вопрос.", "Type the question."); focus = "card-question"; return; }
+        var used = rows.Where(r => r.Stored || !string.IsNullOrWhiteSpace(r.Answer) || !string.IsNullOrWhiteSpace(r.Note)).ToList(); var empty = used.Count == 0 ? rows[0] : used.FirstOrDefault(r => string.IsNullOrWhiteSpace(r.Answer));
+        if (empty != null) { problem = T("Напишите правильный ответ.", "Type the correct answer."); focus = empty.Id; return; }
+        try
+        {
+            var text = CardFormat.ParseParts(string.Join(" / ", used.Select(r => CardFormat.Literal(r.Answer.Trim()) + CardNotes.Write(r.Note, r.StoredNote))), question);
+            text.Languages = Initial != null && Initial.Languages == null ? null : DataJson.Clone(languages); await Close((text, another));
+        }
+        catch (RuleException ex) { problem = U.ErrorText(ex); }
+    }
+}

@@ -1,0 +1,10 @@
+@inherits SheetPart
+<h2 class="sheet-title">@T("Куда переместить?", "Move where?")</h2>
+<div class="menu">
+    <button class="menu-item @(E.Node(Id).ParentId == null ? "on" : "")" @onclick="() => Close(Guid.Empty)"><Icon Name="up" /><span>@T("На главную", "Home")</span></button>
+    @foreach (var (n, depth) in Topics()) { <button class="menu-item @(E.Node(Id).ParentId == n.Id ? "on" : "")" style="padding-left:@(1 + Math.Min(depth, 6) * 1.1)rem" @onclick="() => Close(n.Id)"><Icon Name="topic" /><span>@n.Name</span></button> }
+</div>
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private IEnumerable<(LibraryNode, int)> Topics(Guid? parent = null, int depth = 0) => E.Children(parent).Where(n => n.Kind == LibraryKind.Topic && E.CanMoveNode(Id, n.Id)).SelectMany(n => Topics(n.Id, depth + 1).Prepend((n, depth)));
+}

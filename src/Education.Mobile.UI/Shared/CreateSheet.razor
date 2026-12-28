@@ -1,0 +1,16 @@
+@inherits SheetPart
+@inject IJSRuntime Js
+<form @onsubmit="Save">
+    <h2 class="sheet-title">@T("Что создать?", "What would you like to create?")</h2>
+    <Segments Items="@([(T("Папку со словами", "Word folder"), false), (T("Тему", "Topic"), true)])" Value="topic" Pick="v => topic = (bool)v!" />
+    <label class="caption" for="create-name">@T("Название", "Name")</label>
+    <input id="create-name" @bind="name" @bind:event="oninput" autocomplete="off" enterkeyhint="done" />
+    @if (topic) { <div class="reveal"><span class="caption">@T("Размер", "Size")</span><Segments Items="@([(T("Крупная", "Large"), TopicSize.Large), (T("Небольшая", "Small"), TopicSize.Small)])" Value="size" Pick="v => size = (TopicSize)v!" /></div> }
+    <p class="hint">@T("Место: ", "Location: ")@(Parent is Guid p ? E.NodePath(p) : T("Главная", "Home"))</p>
+    <div class="actions end"><button type="button" class="quiet" @onclick="() => Close()">@T("Отмена", "Cancel")</button><button class="primary" type="submit" disabled="@string.IsNullOrWhiteSpace(name)">@T("Создать", "Create")</button></div>
+</form>
+@code {
+    [Parameter] public Guid? Parent { get; set; } private bool topic; private TopicSize size = TopicSize.Large; private string name = "";
+    protected override async Task OnAfterRenderAsync(bool first) { if (first) await Js.InvokeVoidAsync("edu.focus", "create-name", false); }
+    private async Task Save() { if (string.IsNullOrWhiteSpace(name)) return; await U.Run(async () => await Close(topic ? E.CreateTopic(name, size, Parent) : E.CreateFolder(name, Parent))); }
+}

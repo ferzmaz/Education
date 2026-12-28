@@ -1,0 +1,11 @@
+@inherits UiPart
+@{ int max = Math.Max(1, Days.Max(d => Value(d) ?? 0)); int total = Days.Sum(d => Value(d) ?? 0); }
+<section class="panel chart"><p class="chart-head"><b>@Title</b><em>+@total</em></p>
+    <div class="bars @(Days.Count > 7 ? "many" : "")" role="group" aria-label="@Title">
+        @for (int i = 0; i < Days.Count; i++) { var d = Days[i]; int at = i; var v = Value(d); <button class="@(Selected == d.Date ? "on" : "") @(v == null ? "future" : "")" aria-label="@Describe(d)" @onclick="() => Pick.InvokeAsync(d.Date)"><i style="height:@((v is > 0 ? 6 + 94d * v.Value / max : v == 0 ? 2 : 0).ToString("0.#", CultureInfo.InvariantCulture))%;animation-delay:@(at * 14)ms"></i><small>@(Days.Count <= 7 ? d.Date.ToString("ddd", U.Culture) : i % 5 == 0 || i == Days.Count - 1 ? d.Date.Day.ToString() : "")</small></button> }
+    </div>
+</section>
+@code {
+    [Parameter] public string Title { get; set; } = ""; [Parameter] public bool Folders { get; set; } [Parameter] public List<AchievementDay> Days { get; set; } = []; [Parameter] public DateOnly? Selected { get; set; } [Parameter] public EventCallback<DateOnly> Pick { get; set; }
+    private int? Value(AchievementDay d) => Folders ? d.Folders : d.Cards; private string Describe(AchievementDay d) => d.Date.ToString("dd MMMM", U.Culture) + ": " + (Value(d)?.ToString() ?? T("Будущий день", "Future day"));
+}

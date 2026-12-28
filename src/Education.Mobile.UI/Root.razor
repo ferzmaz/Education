@@ -1,0 +1,68 @@
+@inherits UiPart
+@implements IAsyncDisposable
+@using Education.Mobile.UI.Pages
+@using Education.Mobile.UI.Shared
+@inject IJSRuntime Js
+<div class="phone @(U.Dark ? "dark" : "light") pattern-@LookCatalog.Pick(LookCatalog.Patterns, U.Look.Pattern).Key" style="@U.Css()">
+    <div class="backdrop" aria-hidden="true"></div>
+    <main id="page" class="page @(U.Step == 0 ? "" : U.Backwards ? "from-left" : "from-right") @(Bar ? "" : "no-bar")" data-place="@U.Now" @key="U.Step">
+        <ErrorBoundary @ref="guard"><ChildContent>@switch (U.Now.Screen)
+        {
+            case "spaces": <Spaces /> break; case "statistics": <Statistics /> break; case "settings": <SettingsPage /> break; case "sync": <SyncPage /> break;
+            case "folder" when Exists: <FolderPage Id="U.Now.Id!.Value" /> break; case "study" when E.State.Sessions.Any(s => s.Id == U.Now.Id): <Study Id="U.Now.Id!.Value" /> break; case "topic" when Exists: <Library Topic="U.Now.Id" /> break; default: <Library /> break;
+        }</ChildContent><ErrorContent Context="ex">@{ U.Phone.Log(ex); }<h1>@T("Не удалось показать страницу", "This page could not be shown")</h1><p class="lead">@T("Данные сохранены.", "Your data is saved.")</p><p class="hint">@ex.Message</p><button class="primary wide" @onclick="U.Spaces">@T("К пространствам", "To workspaces")</button></ErrorContent></ErrorBoundary>
+    </main>
+    @if (U.Now.Screen != "study" && U.Phone.Updates?.Available is { } update)
+    {
+        <button class="update" disabled="@U.Updating" @onclick="U.Update">@(U.Updating ? T("Загрузка ", "Loading ") + U.Phone.Updates.Percent + "%" : T("Обновить до ", "Update to ") + update.Version)</button>
+    }
+    @if (Bar)
+    {
+        <nav class="bottom" aria-label="@T("Разделы", "Sections")">
+            @foreach (var (screen, icon, text) in new[] { ("home", "words", T("Слова", "Words")), ("statistics", "chart", T("Статистика", "Statistics")), ("sync", "sync", T("Обмен", "Sync")), ("settings", "settings", T("Настройки", "Settings")) })
+            { <button class="@(U.Section == screen ? "on" : "")" aria-current="@(U.Section == screen ? "page" : null)" @onclick="() => U.Tab(screen)"><Icon Name="@icon" /><span>@text</span></button> }
+        </nav>
+    }
+    <div class="veil @(U.Drawer ? "show" : "")" @onclick="() => U.ShowDrawer(false)"></div>
+    <aside class="drawer @(U.Drawer ? "show" : "")" aria-hidden="@(U.Drawer ? "false" : "true")">
+        @if (U.Open)
+        {
+            <div class="drawer-head"><b class="logo">education</b><button class="chip" @onclick="U.Spaces"><Icon Name="left" />@U.WorkspaceTitle(E.CurrentWorkspace)</button></div>
+            <button class="drawer-link @(U.Now.Screen == "home" ? "here" : "")" @onclick="@(() => U.Tab("home"))"><Icon Name="words" />@T("Главная", "Home")</button>
+            <button class="drawer-link" @onclick="@(() => U.Create(U.Now.Screen == "topic" ? U.Now.Id : U.Now.Screen == "folder" ? E.Node(U.Now.Id!.Value).ParentId : null))"><Icon Name="plus" />@T("Создать", "Create")</button>
+            <span class="caption">@T("Мои материалы", "My library")</span>
+            <Tree />
+            <p class="hint">@T("Удерживайте строку, чтобы перенести её в другую тему.", "Hold a row to move it to another topic.")</p>
+        }
+    </aside>
+    @foreach (var sheet in U.Sheets)
+    {
+        <div class="sheet-layer @(sheet.Closing ? "closing" : "")" @key="sheet.Id">
+            <div class="veil show" @onclick="() => U.Close(sheet, null)"></div>
+            <section class="sheet @(sheet.Full ? "whole" : "")" role="dialog" aria-modal="true">@if (!sheet.Full) { <span class="handle"></span> }<CascadingValue Value="sheet" IsFixed="true"><DynamicComponent Type="sheet.Type" Parameters="sheet.Parameters" /></CascadingValue></section>
+        </div>
+    }
+    <div class="toast @(U.Toast.Length > 0 ? "show" : "")" role="status">@U.Toast</div>
+</div>
+@code {
+    private bool Bar => U.Open && U.Now.Screen is not ("spaces" or "study"); private bool Exists => E.State.Library.Any(n => n.Id == U.Now.Id && !n.Deleted);
+    private ErrorBoundary? guard; private int step = -1; private PeriodicTimer? timer; private int soon;
+    protected override void OnInitialized() { base.OnInitialized(); U.Nudge = () => soon = 1; U.Sync.Changed += U.Refresh; U.Sync.Received += Received; if (U.Phone.Updates != null) U.Phone.Updates.Changed += U.Refresh; }
+    private void Received() => InvokeAsync(async () => { U.Phone.DueChanged(); await U.Settle(); });
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first) { U.ApplyBars(); _ = Loop(); } if (step != U.Step) { step = U.Step; await Js.InvokeVoidAsync("edu.enter", U.Now.ToString(), U.Backwards); }
+    }
+    // While the program is on the screen: an exchange right after a change, otherwise every few seconds.
+    private async Task Loop()
+    {
+        timer = new(TimeSpan.FromSeconds(1)); int tick = 0;
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (!Active) continue; tick++; if (tick % 10 == 0 && U.Now.Screen != "study" && U.Sheets.Count == 0) U.Refresh();
+            if (U.Sync.Paired && (soon > 0 && soon-- == 1 || tick % (U.Sync.State == SyncState.Offline ? 15 : 5) == 0)) _ = U.Sync.Run();
+        }
+    }
+    public static bool Active { get; set; } = true;
+    public async ValueTask DisposeAsync() { base.Dispose(); timer?.Dispose(); U.Sync.Changed -= U.Refresh; U.Sync.Received -= Received; if (U.Phone.Updates != null) U.Phone.Updates.Changed -= U.Refresh; await ValueTask.CompletedTask; }
+}

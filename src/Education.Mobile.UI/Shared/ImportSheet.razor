@@ -1,0 +1,52 @@
+@inherits SheetPart
+<div class="full">
+    <div class="full-head"><button class="round" aria-label="@T("Отмена", "Cancel")" @onclick="() => Close()"><Icon Name="close" /></button><h2>@T("Вставить список", "Paste list")</h2></div>
+    <div class="full-body">
+        @if (rows == null)
+        {
+            <p class="lead">@T("Одна строка — одна карточка. Сначала ответ, потом вопрос:", "One line per card. The answer first, then the question:")</p>
+            <div class="example"><b>@Example(languages.Answer)</b> — @Example(languages.Question)<small>@U.Language(languages.Answer) — @U.Language(languages.Question)</small></div>
+            <textarea class="paste" rows="9" placeholder="@T("Вставьте список сюда", "Paste your list here")" @bind="text" @bind:event="oninput" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>
+            <p class="hint">@T("Знак / разделяет правильные ответы, точка с запятой ; — переводы. Текст в скобках — пояснение.", "Use / between correct answers and ; between meanings. Text in parentheses is a note.")</p>
+        }
+        else
+        {
+            <p class="lead">@T($"Готово к добавлению: {Ready}", $"Ready to add: {Ready}")@if (Errors_ > 0) { <span class="bad">@T($" · исправьте: {Errors_}", $" · to fix: {Errors_}")</span> }</p>
+            @foreach (var row in rows)
+            {
+                <div class="import-row @row.State" @key="row">
+                    <button class="tick @(row.Include ? "on" : "")" aria-label="@T("Включить строку", "Include line")" @onclick="() => { row.Include = !row.Include; Check(); }">@if (row.Include) { <Icon Name="check" /> }</button>
+                    <div class="grow" @onclick="() => row.Editing = true">
+                        @if (row.Editing) { <textarea rows="2" @bind="row.Source" @bind:event="oninput" @bind:after="Check" @onclick:stopPropagation autocapitalize="none" spellcheck="false"></textarea> }
+                        else if (row.Parsed is { } p) { <b>@CardFormat.Display(p.English)</b><span>@CardFormat.Display(p.Russian)</span> } else { <b>@row.Source</b> }
+                        <small class="@(row.State == "error" ? "bad" : "")">@row.Status</small>
+                        @if (row.Duplicate) { <button class="link" @onclick:stopPropagation @onclick="() => { row.Keep = !row.Keep; Check(); }">@(row.Keep ? T("Пропустить дубликат", "Skip duplicate") : T("Добавить всё равно", "Add anyway"))</button> }
+                    </div>
+                </div>
+            }
+        }
+    </div>
+    <div class="full-foot"><div class="actions">
+        @if (rows == null) { <button class="accent" disabled="@string.IsNullOrWhiteSpace(text)" @onclick="Parse">@T("Проверить список", "Check the list")</button> }
+        else { <button class="accent" disabled="@(Errors_ > 0 || Ready == 0)" @onclick="Save">@T($"Добавить: {Ready}", $"Add: {Ready}")</button><button class="outline" @onclick="() => rows = null">@T("К тексту", "Back to text")</button> }
+    </div></div>
+</div>
+@code {
+    [Parameter] public List<CardText> Existing { get; set; } = [];
+    private sealed class Row { public string Source = "", Status = "", State = ""; public bool Include = true, Keep, Duplicate, Editing; public CardText? Parsed; }
+    private List<Row>? rows; private string text = ""; private CardLanguages languages = new(); private int Ready => rows?.Count(r => r.State == "ready") ?? 0; private int Errors_ => rows?.Count(r => r.State == "error") ?? 0;
+    private static string Example(string language) => language switch { "sk" => "pracovať", "uk" => "працювати", "ru" => "работать", _ => "work" };
+    protected override void OnInitialized() { base.OnInitialized(); languages = DataJson.Clone(E.CurrentWorkspace.InputLanguages); Sheet.CanClose = async () => string.IsNullOrWhiteSpace(text) || await U.Ask(T("Закрыть без сохранения?", "Close without saving?"), T("Список не будет добавлен.", "The list will not be added."), T("Закрыть", "Close"), true); }
+    private void Parse() { rows = text.Replace("\r\n", "\n").Split('\n').Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => new Row { Source = l.Trim() }).ToList(); Check(); }
+    private void Check()
+    {
+        var keys = Existing.Select(CardFormat.DuplicateKey).ToHashSet();
+        foreach (var r in rows!)
+        {
+            r.Parsed = null; r.Duplicate = false; if (!r.Include) { r.State = "excluded"; r.Status = T("Не добавлять", "Not added"); continue; }
+            try { var t = CardFormat.Parse(r.Source); t.Languages = DataJson.Clone(languages); r.Parsed = t; r.Duplicate = !keys.Add(CardFormat.DuplicateKey(t)); bool skip = r.Duplicate && !r.Keep; r.State = skip ? "excluded" : "ready"; r.Status = skip ? T("Уже есть, будет пропущена", "Already exists, will be skipped") : r.Duplicate ? T("Дубликат добавится отдельно", "The duplicate will be added") : ""; }
+            catch (Exception ex) { r.State = "error"; r.Status = U.ErrorText(ex) + T(" Нажмите, чтобы исправить.", " Tap to fix."); }
+        }
+    }
+    private Task Save() { Check(); return Errors_ > 0 || Ready == 0 ? Task.CompletedTask : Close(rows!.Where(r => r.State == "ready").Select(r => r.Parsed!).ToList()); }
+}

@@ -1,0 +1,6 @@
+*{box-sizing:border-box}body{margin:0;background:#141414;color:#fff;font:17px/1.6 "JetBrains Mono",ui-monospace,Consolas,monospace}
+main{max-width:1040px;margin:0 auto;padding:56px 24px 40px}main.text{max-width:760px}
+header{text-align:center}h1{font-size:2.4em;line-height:1.2;margin:.4em 0 .3em}h2{font-size:1.15em;margin:1.8em 0 .4em}.lead{max-width:620px;margin:0 auto;color:#c9c9c9}
+a{color:#f5873a}.buttons{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin:32px 0}.button{background:#f5873a;color:#000;font-weight:700;text-decoration:none;padding:13px 22px;border-radius:10px}.button:hover{background:#ffa05c}
+.shot{display:block;width:100%;height:auto;border:1px solid #333;border-radius:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 32px;margin-top:20px}.grid p{margin:0;color:#c9c9c9;font-size:.92em}
+.muted{color:#a5a5a5}code{color:#f5b483}li{margin:.4em 0}footer{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin-top:56px;padding-top:24px;border-top:1px solid #333}

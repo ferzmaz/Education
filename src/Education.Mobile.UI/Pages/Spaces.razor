@@ -1,0 +1,18 @@
+@inherits UiPart
+<header class="top"><b class="logo grow">education</b><button class="round" aria-label="@T("Синхронизация", "Sync")" @onclick="@(() => U.Go("sync"))"><Icon Name="sync" /></button><button class="round" aria-label="@T("Настройки", "Settings")" @onclick="@(() => U.Go("settings"))"><Icon Name="settings" /></button></header>
+<h1>@T("Ваши пространства", "Your workspaces")</h1>
+<p class="lead">@T("Выберите, что будете изучать сегодня.", "Choose what you would like to study today.")</p>
+<div class="tiles">
+    @foreach (var w in E.State.Workspaces)
+    {
+        var folders = E.State.WorkspaceNodes.Where(n => n.WorkspaceId == w.Id).Select(n => n.Id).ToHashSet(); int due = E.State.Folders.Count(f => folders.Contains(f.Id) && !f.Deleted && f.DueAt <= E.Now);
+        <button class="tile wide space" @onclick="() => U.Enter(w.Id)"><span class="space-icon"><Icon Name="words" /></span><b class="display">@U.WorkspaceTitle(w)</b><small class="@(due > 0 ? "accent-text" : "")">@(due > 0 ? T($"Пора повторить: {due}", $"Due for review: {due}") : T("Открыть пространство", "Open workspace")) →</small></button>
+        <button class="link tile-link" @onclick="() => Rename(w)">@T("Переименовать", "Rename")</button>
+    }
+</div>
+<button class="wide outline" @onclick="Create"><Icon Name="plus" />@T("Создать пространство", "Create workspace")</button>
+@if (!U.Sync.Paired) { <button class="panel promo" @onclick="@(() => U.Go("sync"))"><Icon Name="computer" /><span><b>@T("Связать с компьютером", "Connect to your computer")</b><small>@T("Слова, занятия и статистика станут общими.", "Words, sessions and statistics become shared.")</small></span><Icon Name="right" /></button> }
+@code {
+    private async Task Create() { if (await U.Show<WorkspaceSheet>() is Guid id) { U.Done(); await U.Enter(id); } }
+    private async Task Rename(Workspace w) { if (await U.Prompt(T("Название пространства", "Workspace name"), U.WorkspaceTitle(w)) is { } name) await U.Run(() => { E.RenameWorkspace(w.Id, name); U.Done(); }); }
+}

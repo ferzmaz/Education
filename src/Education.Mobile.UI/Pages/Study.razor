@@ -1,0 +1,73 @@
+@inherits UiPart
+@inject IJSRuntime Js
+@{ var s = E.Session(Id); var f = E.Folder(s.FolderId); var r = E.CurrentRound(s); }
+<Head Title="@f.Name">@if (E.CanFinish(s)) { <button class="chip" @onclick="() => U.Run(() => U.Finish(s))">@T("Закончить", "Finish")</button> }</Head>
+@if (s.State != Life.Active) { <p class="empty">@T("Это занятие уже завершено, возможно, на другом устройстве.", "This session is already finished, perhaps on the other device.")</p><button class="primary wide" @onclick="() => U.Back()">@T("К папке", "To the folder")</button> }
+else if (s.Phase == Phase.Ready || r == null) { <h1>@T("Набор изменён", "Cards changed")</h1><p class="lead">@T("Начните новый круг с актуальными карточками.", "Start a fresh round with the updated set.")</p><button class="primary wide" @onclick="() => Another(s)">@T("Начать новый круг", "Start new round")</button> }
+else
+{
+    int green = r.Cards.Count(c => c.Color == CardColor.Green);
+    <div class="progress" role="progressbar" aria-valuenow="@green" aria-valuemax="@r.Cards.Count"><i style="width:@((100d * green / r.Cards.Count).ToString("0.#", CultureInfo.InvariantCulture))%"></i></div>
+    <p class="round-info"><span>@U.ModeText(s.Mode)</span><span>@T($"Круг {r.Number} · {green}/{r.Cards.Count} · ошибок {r.Cards.Sum(c => c.Errors)}", $"Round {r.Number} · {green}/{r.Cards.Count} · {r.Cards.Sum(c => c.Errors)} errors")</span></p>
+    @if (s.Phase == Phase.Results)
+    {
+        int first = r.Cards.Count(c => c.Errors == 0);
+        <div class="results reveal"><div class="ring" style="--part:@((100d * first / r.Cards.Count).ToString("0.#", CultureInfo.InvariantCulture))"><b class="display">@first/@r.Cards.Count</b><small>@T("с первой попытки", "first try")</small></div><h1>@T("Круг завершён", "Round complete")</h1>
+            <p class="lead">@(s.Mode == Mode.Free ? T("Можно закончить тренировку или пройти ещё круг. Расписание не изменится.", "Finish practice or do another round. The schedule stays the same.") : T($"Закончите занятие, и повторение будет назначено через {U.Interval(f.Id)}.", $"Finish the session to schedule the next review in {U.Interval(f.Id)}."))</p>
+            <button class="primary wide" @onclick="() => U.Run(() => U.Finish(s))">@(s.Mode == Mode.Free ? T("Закончить тренировку", "Finish practice") : T($"Закончить · повторить через {U.Interval(f.Id)}", $"Finish · review in {U.Interval(f.Id)}"))</button><button class="outline wide" @onclick="() => Another(s)">@T("Ещё круг", "Another round")</button>
+            <p class="hint">@T($"Попыток: {r.Cards.Sum(c => c.Attempts)} · ошибок: {r.Cards.Sum(c => c.Errors)} · из них «Не помню»: {E.State.Attempts.Count(a => a.RoundId == r.Id && a.Outcome == Outcome.DontRemember)}", $"Attempts: {r.Cards.Sum(c => c.Attempts)} · errors: {r.Cards.Sum(c => c.Errors)} · I don't remember: {E.State.Attempts.Count(a => a.RoundId == r.Id && a.Outcome == Outcome.DontRemember)}")</p>
+            @foreach (var c in r.Cards.Where(c => c.Errors > 0).OrderByDescending(c => c.Errors)) { <div class="card"><span class="card-text"><span>@CardFormat.Display(c.Text.Russian)</span><b>@CardFormat.Display(c.Text.English)</b></span><em class="count">@c.Errors</em></div> }
+        </div>
+    }
+    else
+    {
+        var card = r.Cards.Single(c => c.CardId == s.CurrentCardId); bool asking = s.Phase == Phase.Question; var attempt = asking ? null : E.State.Attempts.Single(a => a.Id == s.LastAttemptId); bool right = attempt?.Outcome == Outcome.Correct;
+        <form class="question" @onsubmit="Enter">
+            <div class="ask" @key="s.QuestionToken"><span class="caption">@U.Language(card.Text.QuestionLanguage) → @U.Language(card.Text.AnswerLanguage)</span><p class="prompt display">@CardFormat.Display(card.Text.Russian)</p></div>
+            <input id="answer" class="big answer @(asking ? "" : right ? "right" : "wrong")" value="@typed" @oninput="Typed" lang="@card.Text.AnswerLanguage" placeholder="@T("Ваш ответ", "Your answer")" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" />
+            @if (asking)
+            {
+                @if (card.Text.Variants.Count > 1) { <p class="hint">@T("Подойдёт любой из нескольких ответов. Введите один.", "Several answers are accepted. Enter any one.")</p> }
+                <div class="actions"><button type="submit" class="primary grow">@T("Проверить", "Check")</button><button type="button" class="outline" @onclick="() => Submit(true)">@T("Не помню", "I don't know")</button></div>
+            }
+            else
+            {
+                <div class="feedback @(right ? "right" : "wrong")" role="status">
+                    <b class="verdict"><Icon Name="@(right ? "check" : "close")" />@(right ? T("Правильно", "Correct") : attempt!.Outcome == Outcome.DontRemember ? T("Не помню", "I don't remember") : T("Неправильно", "Incorrect"))</b>
+                    @if (card.Text.Variants.Count > 1) { <small>@T("Достаточно одного из ответов:", "Any one of these is enough:")</small> }
+                    @foreach (var v in card.Text.Variants) { <p class="correct display">@v.Answer</p> @if (!string.IsNullOrWhiteSpace(v.Notes)) { <small>@CardNotes.Shown(v.Notes)</small> } }
+                    <small class="colour @card.Color.ToString().ToLowerInvariant()">@(card.Color == CardColor.Red ? T($"Красная · верных подряд {card.Streak} из 2", $"Red · correct streak {card.Streak} of 2") : U.ColorText(card.Color))</small>
+                </div>
+                <button type="submit" class="primary wide">@T("Дальше", "Next")</button>
+            }
+        </form>
+    }
+}
+@code {
+    [Parameter] public Guid Id { get; set; } private string typed = ""; private Guid token; private Phase? phase; private long changedAt; private bool focus = true; private CancellationTokenSource? idle; private string saved = "";
+    protected override void OnInitialized() { base.OnInitialized(); U.Leaving = Flush; }
+    protected override bool ShouldRender() { Follow(); return true; }
+    protected override void OnParametersSet() => Follow();
+    // A new question starts empty, or with the draft saved earlier.
+    private void Follow()
+    {
+        var s = E.State.Sessions.FirstOrDefault(x => x.Id == Id); if (s == null || token == s.QuestionToken && phase == s.Phase) return; bool next = token != s.QuestionToken; token = s.QuestionToken; phase = s.Phase; changedAt = Environment.TickCount64;
+        if (s.Phase == Phase.Question) { if (next) typed = saved = s.Draft; focus = true; } else if (E.State.Attempts.FirstOrDefault(a => a.Id == s.LastAttemptId) is { } a) typed = a.Answer;
+    }
+    private void Typed(ChangeEventArgs e)
+    {
+        if (phase != Phase.Question) return; typed = (string?)e.Value ?? ""; idle?.Cancel(); var mine = idle = new(); _ = Later(mine.Token);
+    }
+    private async Task Later(CancellationToken stop) { try { await Task.Delay(1200, stop); await Flush(); } catch (OperationCanceledException) { } catch (Exception ex) { U.Phone.Log(ex); } }
+    private Task Flush() { idle?.Cancel(); if (phase == Phase.Question && typed != saved && E.State.Sessions.Any(s => s.Id == Id && s.State == Life.Active && s.QuestionToken == token)) { E.SaveDraft(Id, typed); saved = typed; } return Task.CompletedTask; }
+    // Checking and going on are separate presses: a double tap does not skip the correct answer.
+    private Task Enter() => Environment.TickCount64 - changedAt < 300 ? Task.CompletedTask : phase == Phase.Question ? Submit(false) : U.Run(() => { E.Next(Id); U.Refresh(); });
+    private Task Submit(bool forgotten) => U.Run(async () =>
+    {
+        if (!forgotten && string.IsNullOrWhiteSpace(typed)) { await Js.InvokeVoidAsync("edu.shake", "answer"); return; }
+        idle?.Cancel(); E.Answer(Id, token, typed, forgotten); saved = ""; U.Refresh(); U.Nudge?.Invoke();
+    });
+    private Task Another(Session s) => U.Run(() => { E.AnotherRound(s.Id); U.Refresh(); });
+    protected override async Task OnAfterRenderAsync(bool first) { if (focus && phase == Phase.Question) { focus = false; await Js.InvokeVoidAsync("edu.focus", "answer", false); } }
+    public override void Dispose() { idle?.Cancel(); if (U.Leaving == Flush) U.Leaving = null; base.Dispose(); }
+}

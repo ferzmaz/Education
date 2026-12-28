@@ -1,0 +1,35 @@
+@inherits SheetPart
+<div class="full">
+    <div class="full-head"><button class="round" aria-label="@T("Отмена", "Cancel")" @onclick="() => Close()"><Icon Name="close" /></button><h2>@T("Копировать в папку", "Copy to folder")</h2></div>
+    <div class="full-body">
+        <span class="caption">@T("Куда", "Destination")</span>
+        <select @bind="target"><option value="new">@T("+ Новая папка", "+ New folder")</option>@foreach (var f in E.WorkspaceFolders.Where(f => !f.Deleted && f.Id != Source)) { <option value="@f.Id">@U.FolderLabel(f.Id)</option> }</select>
+        @if (target == "new") { <input class="reveal" placeholder="@T("Название новой папки", "New folder name")" @bind="name" @bind:event="oninput" autocomplete="off" /> }
+        <button class="switch" role="switch" aria-checked="@(keep ? "true" : "false")" @onclick="() => keep = !keep"><span>@T("Сохранять точные дубликаты отдельно", "Keep exact duplicates separately")</span><i></i></button>
+        <span class="caption">@T("Какие карточки", "Which cards")</span>
+        @foreach (var f in E.WorkspaceFolders.Where(f => !f.Deleted && E.Cards(f.Id).Count > 0).OrderBy(f => f.Id != Source))
+        {
+            var cards = E.Cards(f.Id); int chosen = cards.Count(c => picked.Contains(c.Id));
+            <details open="@(f.Id == Source && Selected.Count is > 0 and < 30)"><summary><span class="grow">@U.FolderLabel(f.Id)</span><em>@chosen/@cards.Count</em></summary>
+                <button class="link" @onclick="() => All(cards, chosen < cards.Count)">@(chosen < cards.Count ? T("Выбрать все", "Select all") : T("Снять все", "Clear all"))</button>
+                @foreach (var c in cards) { <button class="pick-row @(picked.Contains(c.Id) ? "on" : "")" @onclick="() => Toggle(c.Id)"><span class="tick @(picked.Contains(c.Id) ? "on" : "")">@if (picked.Contains(c.Id)) { <Icon Name="check" /> }</span><span>@CardFormat.DisplayPair(c.Text)</span></button> }
+            </details>
+        }
+    </div>
+    <div class="full-foot"><p class="hint">@T("У копий пустая история. Расписание папки назначения начнётся заново.", "Copies start with empty history. The destination schedule restarts.")</p><div class="actions"><button class="accent" disabled="@(picked.Count == 0 || target == "new" && string.IsNullOrWhiteSpace(name))" @onclick="Copy">@T($"Копировать: {picked.Count}", $"Copy: {picked.Count}")</button></div></div>
+</div>
+@code {
+    [Parameter] public Guid Source { get; set; } [Parameter] public List<Guid> Selected { get; set; } = [];
+    private readonly HashSet<Guid> picked = []; private string target = "new", name = ""; private bool keep;
+    protected override void OnInitialized() { base.OnInitialized(); foreach (var id in Selected.Count > 0 ? Selected : E.Cards(Source).Select(c => c.Id)) picked.Add(id); if (E.WorkspaceFolders.FirstOrDefault(f => !f.Deleted && f.Id != Source) is { } f) target = f.Id.ToString(); }
+    private void Toggle(Guid id) { if (!picked.Remove(id)) picked.Add(id); }
+    private void All(List<Card> cards, bool on) { foreach (var c in cards) if (on) picked.Add(c.Id); else picked.Remove(c.Id); }
+    private Task Copy() => U.Run(async () =>
+    {
+        bool create = target == "new"; var input = E.WorkspaceFolders.Where(f => !f.Deleted).SelectMany(f => E.Cards(f.Id)).Where(c => picked.Contains(c.Id)).Select(c => c.Text).ToList(); Guid? dest = create ? null : Guid.Parse(target);
+        var keys = dest is Guid d ? E.Cards(d).Select(c => CardFormat.DuplicateKey(c.Text)).ToHashSet() : []; var actual = input.Where(t => keep || keys.Add(CardFormat.DuplicateKey(t))).ToList(); int skipped = input.Count - actual.Count;
+        if (actual.Count == 0) { await U.Info(T("Копировать нечего", "Nothing to copy"), T("Все эти карточки уже есть в папке назначения.", "The destination already has all of these cards.")); return; }
+        if (!await U.Ask(T("Копировать?", "Copy cards?"), T($"Будет добавлено: {actual.Count}; пропущено дубликатов: {skipped}.", $"Will add: {actual.Count}; duplicates skipped: {skipped}."))) return; if (dest is Guid x && !await U.ConfirmChange(x)) return;
+        Guid id = dest ?? E.CreateFolder(name, E.Node(Source).ParentId); E.AddCards(id, actual, true); await Close(id); U.Done(); await U.Node(id);
+    });
+}
